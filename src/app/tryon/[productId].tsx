@@ -13,6 +13,7 @@ import { Spacing } from '@/constants/theme';
 import { stripProducts, tryOnImageUrls } from '@/features/tryon/garment-strip';
 import { isNativeModuleAvailable, OUTDATED_BUILD_MESSAGE } from '@/lib/native-modules';
 import { getProduct, listTryOnProducts } from '@/services/products';
+import { logTryOnEvent } from '@/services/tryon-events';
 import {
   CATEGORY_LABELS,
   PRODUCT_CATEGORIES,
@@ -110,10 +111,11 @@ export default function TryOnScreen() {
     if (!current.tryOnImage) {
       return <ScreenState kind="empty" message="Ce vêtement n’est pas encore essayable." />;
     }
+    // US17 : fire-and-forget, never blocks the try-on.
     return mode === 'live' ? (
-      <LiveTryOn garment={current.tryOnImage} />
+      <LiveTryOn garment={current.tryOnImage} onTried={logTryOnEvent} />
     ) : (
-      <PhotoTryOn garment={current.tryOnImage} />
+      <PhotoTryOn garment={current.tryOnImage} onTried={logTryOnEvent} />
     );
   };
 

@@ -89,6 +89,11 @@ export default function AdminProductsScreen() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.header}>
+            <Button
+              label="Tableau de bord"
+              variant="secondary"
+              onPress={() => router.push('/admin/dashboard')}
+            />
             <Button label="Ajouter un produit" onPress={() => router.push('/admin/products/new')} />
           </View>
         }
@@ -196,6 +201,7 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: Spacing.two,
+    gap: Spacing.two,
   },
   empty: {
     textAlign: 'center',

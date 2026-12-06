@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { analyzePoseImage, type PoseDetection } from 'expo-mediapipe-pose';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -16,10 +16,13 @@ import {
   takePhotoWithCamera,
   type PickedImage,
 } from '@/services/image-picker-service';
+import type { TryOnMode } from '@/services/tryon-events';
 import type { TryOnImage } from '@/types/product';
 
 interface PhotoTryOnProps {
   garment: TryOnImage;
+  /** US17 : appelé une fois par couple photo × vêtement, au premier placement. */
+  onTried?: (productId: string, mode: TryOnMode) => void;
 }
 
 type Status =
@@ -29,7 +32,7 @@ type Status =
   | { kind: 'error'; message: string };
 
 /** US06 : essayage sur une photo fixe du client (US10 : épaules, hanches ou tête). */
-export function PhotoTryOn({ garment }: PhotoTryOnProps) {
+export function PhotoTryOn({ garment, onTried }: PhotoTryOnProps) {
   const theme = useTheme();
   const [photo, setPhoto] = useState<PickedImage | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -47,6 +50,16 @@ export function PhotoTryOn({ garment }: PhotoTryOnProps) {
     if (!body) return null;
     return fitGarmentToAnchors(body, garmentSpecOf(garment));
   }, [status, viewSize, garment]);
+
+  const triedKey = useRef<string | null>(null);
+  const hasPlacement = placement !== null;
+  useEffect(() => {
+    if (!hasPlacement || !photo) return;
+    const key = `${photo.uri}|${garment.productId}`;
+    if (triedKey.current === key) return;
+    triedKey.current = key;
+    onTried?.(garment.productId, 'photo');
+  }, [hasPlacement, photo, garment.productId, onTried]);
 
   const analyze = async (picked: PickedImage | null) => {
     if (!picked) return;

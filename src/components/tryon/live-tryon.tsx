@@ -18,10 +18,13 @@ import {
   type GarmentPlacement,
 } from '@/features/tryon/garment-fit';
 import { anchorsInView, type Size } from '@/features/tryon/pose-anchors';
+import type { TryOnMode } from '@/services/tryon-events';
 import type { AnchorKind, TryOnImage } from '@/types/product';
 
 interface LiveTryOnProps {
   garment: TryOnImage;
+  /** US17 : appelé une fois par vêtement, au premier placement sur le corps. */
+  onTried?: (productId: string, mode: TryOnMode) => void;
 }
 
 /** Weight of the newest frame in the body points smoothing (US07). */
@@ -38,7 +41,7 @@ const ERROR_MESSAGES: Partial<Record<InferenceError['code'], string>> = {
 };
 
 /** US07 : le vêtement suit les mouvements du client en temps réel (US10 : épaules, hanches ou tête). */
-export function LiveTryOn({ garment }: LiveTryOnProps) {
+export function LiveTryOn({ garment, onTried }: LiveTryOnProps) {
   const [permission, setPermission] = useState<Permission>('pending');
   const [isFocused, setIsFocused] = useState(true);
   const [facing, setFacing] = useState<'front' | 'back'>('front');
@@ -50,6 +53,7 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
   const smoothed = useRef<AnchorPair | null>(null);
   const smoothedKind = useRef<AnchorKind>(garment.anchorKind);
   const lastSeenAt = useRef(0);
+  const triedProductId = useRef<string | null>(null);
 
   useEffect(() => {
     ImagePicker.requestCameraPermissionsAsync().then(({ status }) =>
@@ -90,7 +94,12 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
 
     lastSeenAt.current = now;
     smoothed.current = smoothAnchors(smoothed.current, body, SMOOTHING_ALPHA);
-    setPlacement(fitGarmentToAnchors(smoothed.current, garmentSpecOf(garment)));
+    const next = fitGarmentToAnchors(smoothed.current, garmentSpecOf(garment));
+    setPlacement(next);
+    if (next && triedProductId.current !== garment.productId) {
+      triedProductId.current = garment.productId;
+      onTried?.(garment.productId, 'live');
+    }
   };
 
   const resetTracking = () => {
