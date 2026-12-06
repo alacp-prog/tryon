@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { VariantPicker } from '@/components/catalog/variant-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -135,6 +136,8 @@ function ProductDetails({ product }: { product: Product }) {
           accessibilityLabel={`Disponibilité : ${stock.label}`}>
           {stock.label}
         </ThemedText>
+
+        <VariantPicker product={product} />
 
         <ThemedText type="smallBold" style={styles.sectionTitle}>
           Description
