@@ -50,8 +50,6 @@ function StockRow({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => setValue(String(variant.stock)), [variant.stock]);
-
   const parsed = stockSchema.safeParse(value);
   const isDirty = !parsed.success || parsed.data !== variant.stock;
 
@@ -158,16 +156,21 @@ export default function ProductVariantsScreen() {
 
   const load = useCallback(() => {
     if (!id) return;
-    setLoadError(null);
     getProduct(id)
       .then((loaded) => {
         setProduct(loaded);
         setVariants(loaded.variants);
+        setLoadError(null);
       })
       .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : String(err)));
   }, [id]);
 
   useEffect(load, [load]);
+
+  const retry = () => {
+    setLoadError(null);
+    load();
+  };
 
   const toggleSize = (size: ProductSize) =>
     setSelectedSizes((current) =>
@@ -236,7 +239,7 @@ export default function ProductVariantsScreen() {
   };
 
   if (loadError) {
-    return <ScreenState kind="error" message={loadError} actionLabel="Réessayer" onAction={load} />;
+    return <ScreenState kind="error" message={loadError} actionLabel="Réessayer" onAction={retry} />;
   }
   if (!product) return <ScreenState kind="loading" message="Chargement des variantes…" />;
 
@@ -310,8 +313,9 @@ export default function ProductVariantsScreen() {
             </ThemedText>
           ) : (
             variants.map((variant) => (
+              // Keyed on the stock too: a new stock value from the server resets the row.
               <StockRow
-                key={variant.id}
+                key={`${variant.id}-${variant.stock}`}
                 variant={variant}
                 onDelete={confirmDelete}
                 onSaved={(saved) =>
