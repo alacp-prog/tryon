@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FavoriteButton } from '@/components/catalog/favorite-button';
 import { VariantPicker } from '@/components/catalog/variant-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -125,6 +126,7 @@ function ProductDetails({ product }: { product: Product }) {
           <ThemedText style={styles.name} accessibilityRole="header">
             {product.name}
           </ThemedText>
+          <FavoriteButton productId={product.id} productName={product.name} size={26} />
         </View>
         <ThemedText style={styles.price}>{formatPrice(product.price)}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">

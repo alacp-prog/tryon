@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { FavoriteButton } from '@/components/catalog/favorite-button';
 import { ThemedText } from '@/components/themed-text';
 import { Accent, Danger, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -52,6 +53,13 @@ export function ProductCard({ product, onOpen }: ProductCardProps) {
             </ThemedText>
           </View>
         ) : null}
+        <FavoriteButton
+          productId={product.id}
+          productName={product.name}
+          overlay
+          size={18}
+          style={styles.favorite}
+        />
         {isSoldOut ? (
           <View style={[styles.badge, styles.soldOut]}>
             <ThemedText type="smallBold" style={styles.badgeText}>
@@ -116,6 +124,11 @@ const styles = StyleSheet.create({
     backgroundColor: Accent,
     borderRadius: 999,
     paddingHorizontal: Spacing.two,
+  },
+  favorite: {
+    position: 'absolute',
+    top: Spacing.two,
+    right: Spacing.two,
   },
   soldOut: {
     top: undefined,

@@ -8,6 +8,7 @@ import { ProductCard } from '@/components/catalog/product-card';
 import { SearchBar } from '@/components/catalog/search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Chip } from '@/components/ui/chip';
 import { ScreenState } from '@/components/ui/screen-state';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
@@ -19,6 +20,7 @@ import {
 } from '@/features/catalog/filters';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '@/lib/supabase';
+import { useFavorites } from '@/providers/favorites-provider';
 import { CATALOG_PAGE_SIZE, listActiveProducts } from '@/services/products';
 import type { Product } from '@/types/product';
 
@@ -40,14 +42,22 @@ const INITIAL_STATE: CatalogState = {
   error: null,
 };
 
-/** US01 : catalogue · US02 : recherche · US03 : filtres. */
+/** US01 : catalogue · US02 : recherche · US03 : filtres · US09 : favoris. */
 export default function CatalogScreen() {
   const [state, setState] = useState<CatalogState>(INITIAL_STATE);
   const [searchText, setSearchText] = useState('');
   const [panelFilters, setPanelFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const { ids: favoriteIds, warning: favoritesWarning } = useFavorites();
   const debouncedSearch = useDebouncedValue(searchText, SEARCH_DEBOUNCE_MS);
-  const filters: CatalogFilters = { ...panelFilters, query: debouncedSearch };
+  const filters: CatalogFilters = {
+    ...panelFilters,
+    query: debouncedSearch,
+    favoritesOnly,
+    // Only part of the request key when the chip is on: a heart tap elsewhere doesn't reload.
+    favoriteIds: favoritesOnly ? favoriteIds : [],
+  };
   const filtersKey = JSON.stringify(filters);
   // Ignore responses of requests made with older criteria (fast typing).
   const requestId = useRef(0);
@@ -106,6 +116,7 @@ export default function CatalogScreen() {
   const resetCriteria = () => {
     setSearchText('');
     setPanelFilters(DEFAULT_FILTERS);
+    setFavoritesOnly(false);
   };
 
   const applyFilters = (next: CatalogFilters) => {
@@ -113,7 +124,31 @@ export default function CatalogScreen() {
     setFiltersOpen(false);
   };
 
-  const isFiltering = hasCriteria(filters);
+  const isFiltering = hasCriteria(filters) || favoritesOnly;
+
+  const renderEmpty = () => {
+    if (favoritesOnly && favoriteIds.length === 0) {
+      return (
+        <ScreenState
+          kind="empty"
+          message="Aucun favori pour l’instant. Touchez le cœur d’un vêtement pour le retrouver ici."
+          actionLabel="Voir tout le catalogue"
+          onAction={() => setFavoritesOnly(false)}
+        />
+      );
+    }
+    if (isFiltering) {
+      return (
+        <ScreenState
+          kind="empty"
+          message="Aucun vêtement ne correspond à votre recherche."
+          actionLabel="Effacer la recherche et les filtres"
+          onAction={resetCriteria}
+        />
+      );
+    }
+    return <ScreenState kind="empty" message="Aucun vêtement disponible pour le moment." />;
+  };
 
   const openProduct = (product: Product) => {
     router.push({ pathname: '/product/[id]', params: { id: product.id } });
@@ -150,18 +185,7 @@ export default function CatalogScreen() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         refreshControl={<RefreshControl refreshing={state.isRefreshing} onRefresh={refresh} />}
-        ListEmptyComponent={
-          isFiltering ? (
-            <ScreenState
-              kind="empty"
-              message="Aucun vêtement ne correspond à votre recherche."
-              actionLabel="Effacer la recherche et les filtres"
-              onAction={resetCriteria}
-            />
-          ) : (
-            <ScreenState kind="empty" message="Aucun vêtement disponible pour le moment." />
-          )
-        }
+        ListEmptyComponent={renderEmpty()}
       />
     );
   };
@@ -181,6 +205,19 @@ export default function CatalogScreen() {
             filtersOpen={filtersOpen}
             onToggleFilters={() => setFiltersOpen((open) => !open)}
           />
+          <View style={styles.quickFilters}>
+            <Chip
+              label={favoriteIds.length ? `Favoris (${favoriteIds.length})` : 'Favoris'}
+              selected={favoritesOnly}
+              accessibilityLabel={`Afficher seulement mes favoris, ${favoriteIds.length} produit${favoriteIds.length > 1 ? 's' : ''}`}
+              onPress={() => setFavoritesOnly((value) => !value)}
+            />
+          </View>
+          {favoritesOnly && favoritesWarning ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {favoritesWarning}
+            </ThemedText>
+          ) : null}
           {filtersOpen ? <FilterPanel filters={filters} onApply={applyFilters} /> : null}
         </View>
         {renderBody()}
@@ -211,5 +248,9 @@ const styles = StyleSheet.create({
   },
   row: {
     gap: Spacing.three,
+  },
+  quickFilters: {
+    flexDirection: 'row',
+    gap: Spacing.two,
   },
 });

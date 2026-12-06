@@ -1,6 +1,12 @@
 import { File } from 'expo-file-system';
 
-import { sanitizeSearch, type CatalogFilters, DEFAULT_FILTERS } from '@/features/catalog/filters';
+import {
+  DEFAULT_FILTERS,
+  favoritesRestriction,
+  intersectIds,
+  sanitizeSearch,
+  type CatalogFilters,
+} from '@/features/catalog/filters';
 import { getSupabase } from '@/lib/supabase';
 import {
   toProduct,
@@ -39,14 +45,17 @@ async function productIdsMatchingVariant(filters: CatalogFilters): Promise<strin
   return [...new Set((data as { product_id: string }[]).map((row) => row.product_id))];
 }
 
-/** US01 + US02 + US03 : catalogue client paginé, avec recherche et filtres. */
+/** US01 + US02 + US03 + US09 : catalogue client paginé, avec recherche, filtres et favoris. */
 export async function listActiveProducts(
   page: number,
   filters: CatalogFilters = DEFAULT_FILTERS
 ): Promise<Product[]> {
   const from = page * CATALOG_PAGE_SIZE;
+  const favoriteIds = favoritesRestriction(filters);
+  if (favoriteIds && favoriteIds.length === 0) return [];
   const variantProductIds = await productIdsMatchingVariant(filters);
-  if (variantProductIds && variantProductIds.length === 0) return [];
+  const allowedIds = intersectIds(favoriteIds, variantProductIds);
+  if (allowedIds && allowedIds.length === 0) return [];
 
   let request = getSupabase().from('products').select(PRODUCT_SELECT).eq('is_active', true);
 
@@ -55,7 +64,7 @@ export async function listActiveProducts(
   if (filters.category) request = request.eq('category', filters.category);
   if (filters.minPrice !== null) request = request.gte('price', filters.minPrice);
   if (filters.maxPrice !== null) request = request.lte('price', filters.maxPrice);
-  if (variantProductIds) request = request.in('id', variantProductIds);
+  if (allowedIds) request = request.in('id', allowedIds);
 
   const { data, error } = await request
     .order('created_at', { ascending: false })
