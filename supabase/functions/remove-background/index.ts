@@ -2,15 +2,27 @@
 //
 // Entrée  : POST { productId, sourcePath } avec l'en-tête Authorization du responsable connecté.
 // Sortie  : { url, path, width, height, alphaBox } — PNG détouré envoyé dans le bucket.
-// Secret  : REMOVE_BG_API_KEY (npx supabase secrets set REMOVE_BG_API_KEY=...). Jamais dans l'app.
-// Option  : REMOVE_BG_SIZE (défaut « medium » ≈ 1,5 Mpx, repli « preview » si crédits épuisés).
+// Service : modèle « remove-bg » de Leonardo.ai (l'API Remove.bg a fermé le 1er décembre 2026).
+// Secret  : LEONARDO_API_KEY (npx supabase secrets set LEONARDO_API_KEY=...). Jamais dans l'app.
+// Option  : LEONARDO_BG_SIZE (preview | auto | full, défaut « auto »). Le PNG est ensuite ramené
+//           à ≈ 1,5 Mpx et 5 Mo au plus ; repli « preview » s'il reste trop lourd.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
+import { prepareCutout, type PreparedCutout } from './cutout.ts';
+import {
+  cutoutSize,
+  FALLBACK_SIZE,
+  LEONARDO_SYNC_URL,
+  readRemoveBgResponse,
+  removeBgRequest,
+  type CutoutSize,
+} from './leonardo.ts';
+import { pngSize, type Zlib } from './png.ts';
+
 const BUCKET = 'product-images';
-const REMOVE_BG_URL = 'https://api.remove.bg/v1.0/removebg';
-const DEFAULT_SIZE = 'medium';
-const FALLBACK_SIZE = 'preview';
 const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+/** The sync API gives up after about 27 s. */
+const LEONARDO_TIMEOUT_MS = 35_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CORS_HEADERS = {
@@ -18,13 +30,6 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-
-interface AlphaBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 class HttpError extends Error {
   constructor(
@@ -56,75 +61,69 @@ function parseBody(raw: unknown): { productId: string; sourcePath: string } {
   return { productId, sourcePath };
 }
 
-/** Width and height read from the PNG header (IHDR chunk). */
-function pngSize(bytes: Uint8Array): { width: number; height: number } {
-  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  const isPng = signature.every((value, index) => bytes[index] === value);
-  if (!isPng || bytes.length < 24) throw new HttpError(502, 'Le détourage n’a pas renvoyé de PNG.');
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16), height: view.getUint32(20) };
+/** Runs a zlib step through the runtime's native compression streams. */
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+  // The copy gives the Blob a plain ArrayBuffer-backed view.
+  const output = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(stream);
+  return new Uint8Array(await new Response(output).arrayBuffer());
 }
 
-/** Foreground box (0..1) when Remove.bg sends it in its response headers, else null. */
-function alphaBoxFrom(headers: Headers, size: { width: number; height: number }): AlphaBox | null {
-  const read = (name: string) => Number(headers.get(name));
-  const top = read('X-Foreground-Top');
-  const left = read('X-Foreground-Left');
-  const width = read('X-Foreground-Width');
-  const height = read('X-Foreground-Height');
-  const fullWidth = read('X-Width') || size.width;
-  const fullHeight = read('X-Height') || size.height;
-  const values = [top, left, width, height, fullWidth, fullHeight];
-  if (!values.every((value) => Number.isFinite(value)) || width <= 0 || height <= 0) return null;
-  const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
-  return {
-    x: clamp(left / fullWidth),
-    y: clamp(top / fullHeight),
-    width: clamp(width / fullWidth),
-    height: clamp(height / fullHeight),
-  };
-}
+const zlib: Zlib = {
+  inflate: (bytes) => pipe(bytes, new DecompressionStream('deflate')),
+  deflate: (bytes) => pipe(bytes, new CompressionStream('deflate')),
+};
 
-async function callRemoveBg(apiKey: string, source: Blob, fileName: string, size: string) {
-  const form = new FormData();
-  form.append('image_file', source, fileName);
-  form.append('size', size);
-  form.append('type', 'product');
-  form.append('format', 'png');
-  return fetch(REMOVE_BG_URL, { method: 'POST', headers: { 'X-Api-Key': apiKey }, body: form });
-}
-
-function removeBgError(status: number): HttpError {
-  if (status === 400) return new HttpError(422, 'Aucun vêtement détecté sur la photo.');
-  if (status === 402) return new HttpError(402, 'Crédits Remove.bg épuisés.');
-  if (status === 403) return new HttpError(500, 'Clé Remove.bg refusée : vérifiez le secret.');
-  if (status === 429) return new HttpError(429, 'Trop de détourages d’affilée : réessayez dans une minute.');
-  return new HttpError(502, 'Le service de détourage est indisponible.');
-}
-
-/** Calls Remove.bg, falling back to the free preview size when paid credits run out. */
-async function removeBackground(apiKey: string, source: Blob, fileName: string) {
-  const preferred = Deno.env.get('REMOVE_BG_SIZE') ?? DEFAULT_SIZE;
-  let response = await callRemoveBg(apiKey, source, fileName, preferred);
-  if (response.status === 402 && preferred !== FALLBACK_SIZE) {
-    await response.body?.cancel();
-    response = await callRemoveBg(apiKey, source, fileName, FALLBACK_SIZE);
+async function callLeonardo(apiKey: string, imageUrl: string, size: CutoutSize): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(LEONARDO_SYNC_URL, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(removeBgRequest(imageUrl, size)),
+      signal: AbortSignal.timeout(LEONARDO_TIMEOUT_MS),
+    });
+  } catch {
+    throw new HttpError(504, 'Le détourage a pris trop de temps : réessayez.');
   }
+  const outcome = readRemoveBgResponse(response.status, await response.json().catch(() => null));
+  if (outcome.ok) return outcome.url;
+  console.error('remove-background: Leonardo', outcome.detail);
+  throw new HttpError(outcome.status, outcome.message);
+}
+
+async function downloadPng(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
   if (!response.ok) {
     await response.body?.cancel();
-    throw removeBgError(response.status);
+    throw new HttpError(502, 'L’image détourée n’a pas pu être récupérée.');
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  const size = pngSize(bytes);
-  return { bytes, ...size, alphaBox: alphaBoxFrom(response.headers, size) };
+  if (!pngSize(bytes)) throw new HttpError(502, 'Le détourage n’a pas renvoyé de PNG.');
+  return bytes;
+}
+
+/** Detours the photo, then retries once in the smallest size if the result stays too heavy. */
+async function removeBackground(apiKey: string, imageUrl: string): Promise<PreparedCutout> {
+  const preferred = cutoutSize(Deno.env.get('LEONARDO_BG_SIZE'));
+  const sizes = preferred === FALLBACK_SIZE ? [preferred] : [preferred, FALLBACK_SIZE];
+  for (const size of sizes) {
+    const png = await downloadPng(await callLeonardo(apiKey, imageUrl, size));
+    const cutout = await prepareCutout(png, zlib);
+    if (cutout) return cutout;
+  }
+  throw new HttpError(502, 'L’image détourée est trop lourde (5 Mo maximum).');
 }
 
 async function handle(request: Request): Promise<Response> {
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) throw new HttpError(401, 'Connexion requise.');
 
-  const apiKey = Deno.env.get('REMOVE_BG_API_KEY');
-  if (!apiKey) throw new HttpError(500, 'Détourage non configuré (secret REMOVE_BG_API_KEY absent).');
+  const apiKey = Deno.env.get('LEONARDO_API_KEY');
+  if (!apiKey) throw new HttpError(500, 'Détourage non configuré (secret LEONARDO_API_KEY absent).');
 
   // Client acting as the caller: RLS and is_admin() apply to every request below.
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -148,7 +147,10 @@ async function handle(request: Request): Promise<Response> {
   if (downloadError || !source) throw new HttpError(404, 'Photo source introuvable.');
   if (source.size > MAX_SOURCE_BYTES) throw new HttpError(413, 'Photo trop lourde (12 Mo maximum).');
 
-  const cutout = await removeBackground(apiKey, source, sourcePath.split('/').pop()!);
+  // The bucket is public: Leonardo fetches the photo itself. The query string skips a stale
+  // CDN copy, since a new photo of the same product replaces the file at the same path.
+  const sourceUrl = supabase.storage.from(BUCKET).getPublicUrl(sourcePath).data.publicUrl;
+  const cutout = await removeBackground(apiKey, `${sourceUrl}?v=${Date.now()}`);
 
   const path = `${productId}/tryon-cutout-${Date.now()}.png`;
   const { error: uploadError } = await supabase.storage

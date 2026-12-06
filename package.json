@@ -60,6 +60,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
+    "test:functions": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"supabase/functions/tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "private": true,
