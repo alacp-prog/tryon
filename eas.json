@@ -11,7 +11,10 @@
         "buildType": "apk"
       },
       "environment": "development",
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "EAS_BUILD_DISABLE_MAVEN_CACHE": "1"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -19,12 +22,18 @@
         "buildType": "apk"
       },
       "environment": "preview",
-      "channel": "preview"
+      "channel": "preview",
+      "env": {
+        "EAS_BUILD_DISABLE_MAVEN_CACHE": "1"
+      }
     },
     "production": {
       "autoIncrement": true,
       "environment": "production",
-      "channel": "production"
+      "channel": "production",
+      "env": {
+        "EAS_BUILD_DISABLE_MAVEN_CACHE": "1"
+      }
     }
   },
   "submit": {
