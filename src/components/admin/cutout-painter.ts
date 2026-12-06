@@ -6,7 +6,9 @@ import {
   BlendMode,
   ClipOp,
   createPicture,
+  FilterMode,
   ImageFormat,
+  MipmapMode,
   PaintStyle,
   Skia,
   StrokeCap,
@@ -35,6 +37,17 @@ export interface ExportedCutout {
 const CHECKER_CELL = 12;
 const CHECKER_LIGHT = '#FFFFFF';
 const CHECKER_DARK = '#D9DADE';
+
+/** The checkerboard only depends on the view size: parsed once, not on every finger move. */
+let checkerCache: { key: string; path: SkPath | null } | null = null;
+
+function checkerFor(view: Size): SkPath | null {
+  const key = `${view.width}x${view.height}`;
+  if (checkerCache?.key !== key) {
+    checkerCache = { key, path: Skia.Path.MakeFromSVGString(checkerboardPath(view, CHECKER_CELL)) };
+  }
+  return checkerCache.path;
+}
 
 export async function loadSkImage(uri: string): Promise<SkImage> {
   const data = await Skia.Data.fromURI(uri);
@@ -75,20 +88,27 @@ function restoreStroke(canvas: SkCanvas, stroke: Stroke, source: SkImage, size: 
   if (!outline) return;
   canvas.save();
   canvas.clipPath(outline, ClipOp.Intersect, true);
-  canvas.drawImageRect(
-    source,
-    Skia.XYWHRect(0, 0, source.width(), source.height()),
-    Skia.XYWHRect(0, 0, size.width, size.height),
-    Skia.Paint()
-  );
+  drawSmooth(canvas, source, size);
   canvas.restore();
+}
+
+/** Linear + mipmap sampling: the default (nearest) bakes jaggies into scaled photos. */
+function drawSmooth(canvas: SkCanvas, image: SkImage, size: Size) {
+  canvas.drawImageRectOptions(
+    image,
+    Skia.XYWHRect(0, 0, image.width(), image.height()),
+    Skia.XYWHRect(0, 0, size.width, size.height),
+    FilterMode.Linear,
+    MipmapMode.Linear,
+    null
+  );
 }
 
 /** Cutout + strokes in image pixels, inside a layer so « Gomme » only clears the garment. */
 export function paintCutout(canvas: SkCanvas, images: CutoutImages, strokes: readonly Stroke[]) {
   const size = { width: images.cutout.width(), height: images.cutout.height() };
   canvas.saveLayer();
-  canvas.drawImage(images.cutout, 0, 0);
+  drawSmooth(canvas, images.cutout, size);
   strokes.forEach((stroke) => {
     if (stroke.points.length === 0) return;
     if (stroke.tool === 'erase') eraseStroke(canvas, stroke);
@@ -106,7 +126,7 @@ export function previewPicture(
 ): SkPicture {
   return createPicture((canvas) => {
     canvas.clear(Skia.Color(CHECKER_LIGHT));
-    const checker = Skia.Path.MakeFromSVGString(checkerboardPath(view, CHECKER_CELL));
+    const checker = checkerFor(view);
     if (checker) {
       const paint = Skia.Paint();
       paint.setColor(Skia.Color(CHECKER_DARK));
@@ -133,8 +153,9 @@ export async function exportCutout(
   canvas.clear(Skia.Color('transparent'));
   paintCutout(canvas, images, strokes);
   surface.flush();
-  const bytes = surface.makeImageSnapshot().encodeToBytes(ImageFormat.PNG, 100);
-  if (bytes.length === 0) throw new Error('L’encodage PNG a échoué.');
+  // Typed as Uint8Array, but the native side returns null when encoding fails.
+  const bytes: Uint8Array | null = surface.makeImageSnapshot().encodeToBytes(ImageFormat.PNG, 100);
+  if (!bytes?.length) throw new Error('L’encodage PNG a échoué.');
 
   const file = new File(Paths.cache, `tryon-cutout-edited-${Date.now()}.png`);
   file.create({ overwrite: true });

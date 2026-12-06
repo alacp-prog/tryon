@@ -74,6 +74,7 @@ export default function TryOnImageScreen() {
     getProduct(id)
       .then((loaded) => {
         setProduct(loaded);
+        setLoadError(null);
         if (hasInitialAnchors.current) return;
         hasInitialAnchors.current = true;
         const kind = loaded.tryOnImage?.anchorKind ?? defaultAnchorKind(loaded.category);
@@ -87,7 +88,11 @@ export default function TryOnImageScreen() {
             : defaultAnchors(kind)
         );
       })
-      .catch((err: unknown) => setLoadError(messageOf(err)));
+      .catch((err: unknown) => {
+        // A failed refresh keeps the screen (and any edit in progress) visible.
+        if (hasInitialAnchors.current) setError(messageOf(err));
+        else setLoadError(messageOf(err));
+      });
   }, [id]);
 
   useFocusEffect(load);

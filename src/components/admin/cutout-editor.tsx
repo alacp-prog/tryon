@@ -1,4 +1,5 @@
 import { Canvas, Picture } from '@shopify/react-native-skia';
+import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 
@@ -37,8 +38,10 @@ import {
 interface CutoutEditorProps {
   cutoutUri: string;
   sourceUri: string;
-  /** Receives the corrected PNG (same size as the cutout); throw to show an error. */
+  /** Stores the corrected PNG (same size as the cutout); throw to show an error. */
   onSave: (edited: ExportedCutout) => Promise<void>;
+  /** Called after a successful save, once leaving the screen is allowed again. */
+  onDone: () => void;
 }
 
 interface PanStart {
@@ -64,7 +67,7 @@ function messageOf(error: unknown): string {
 }
 
 /** US20 : retouche du détourage (gomme, restauration depuis la photo source, zoom). */
-export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps) {
+export function CutoutEditor({ cutoutUri, sourceUri, onSave, onDone }: CutoutEditorProps) {
   const [images, setImages] = useState<CutoutImages | null>(null);
   const [sourceNote, setSourceNote] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -77,8 +80,24 @@ export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps
   const [current, setCurrent] = useState<Stroke | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isLeaving, setIsLeaving] = useState(false);
   const liveStroke = useRef<Stroke | null>(null);
   const panStart = useRef<PanStart | null>(null);
+
+  // Back button, Android back and header: confirm before dropping unsaved edits.
+  const allowLeaving = usePreventRemove(strokes.length > 0 && !isLeaving, ({ repeat }) => {
+    Alert.alert('Quitter sans enregistrer ?', 'Les retouches seront perdues.', [
+      { text: 'Rester', style: 'cancel' },
+      {
+        text: 'Quitter',
+        style: 'destructive',
+        onPress: () => {
+          setIsLeaving(true);
+          repeat();
+        },
+      },
+    ]);
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -116,8 +135,11 @@ export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps
     y: event.nativeEvent.locationY,
   });
 
+  // One finger only: a second finger (pinch) would make the stroke or the pan jump.
+  const isMultiTouch = (event: GestureResponderEvent) => event.nativeEvent.touches.length > 1;
+
   const begin = (event: GestureResponderEvent) => {
-    if (!viewport || isSaving) return;
+    if (!viewport || isSaving || isMultiTouch(event)) return;
     if (tool === 'move') {
       panStart.current = { touch: { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }, pan };
       return;
@@ -128,7 +150,7 @@ export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps
   };
 
   const move = (event: GestureResponderEvent) => {
-    if (!viewport || !view) return;
+    if (!viewport || !view || isMultiTouch(event)) return;
     const start = panStart.current;
     if (start) {
       const next = {
@@ -154,9 +176,13 @@ export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps
     if (stroke) setStrokes((all) => [...all, stroke]);
   };
 
+  // Scaling the pan keeps the area under the middle of the view in place.
   const changeZoom = (next: number) => {
+    const ratio = next / zoom;
     setZoom(next);
-    if (view) setPan((value) => clampPan(value, imageSize, view, next));
+    if (view) {
+      setPan((value) => clampPan({ x: value.x * ratio, y: value.y * ratio }, imageSize, view, next));
+    }
   };
 
   const reset = () => {
@@ -171,9 +197,12 @@ export function CutoutEditor({ cutoutUri, sourceUri, onSave }: CutoutEditorProps
     setIsSaving(true);
     try {
       await onSave(await exportCutout(images, strokes));
+      setIsSaving(false);
+      setIsLeaving(true);
+      allowLeaving();
+      onDone();
     } catch (err) {
       setError(messageOf(err));
-    } finally {
       setIsSaving(false);
     }
   };

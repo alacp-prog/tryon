@@ -63,12 +63,16 @@ export default function CutoutScreen() {
       rightShoulder: image.rightShoulder,
       sourceImageUrl: sourceUri,
     });
-    router.back();
   };
 
   return (
     <ThemedView style={styles.flex}>
-      <CutoutEditor cutoutUri={image.imageUrl} sourceUri={sourceUri} onSave={save} />
+      <CutoutEditor
+        cutoutUri={image.imageUrl}
+        sourceUri={sourceUri}
+        onSave={save}
+        onDone={() => router.back()}
+      />
     </ThemedView>
   );
 }

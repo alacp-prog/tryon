@@ -24,7 +24,11 @@ export default function AdminLayout() {
         <Stack.Screen name="products/[id]/edit" options={{ title: 'Modifier le produit' }} />
         <Stack.Screen name="products/[id]/variants" options={{ title: 'Couleurs, tailles et stock' }} />
         <Stack.Screen name="products/[id]/tryon-image" options={{ title: 'Image d’essayage' }} />
-        <Stack.Screen name="products/[id]/cutout" options={{ title: 'Corriger le détourage' }} />
+        {/* No swipe-back: a stroke near the edge must not leave the editor (US20). */}
+        <Stack.Screen
+          name="products/[id]/cutout"
+          options={{ title: 'Corriger le détourage', gestureEnabled: false }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!isAdmin}>
         <Stack.Screen name="login" options={{ title: 'Espace responsable' }} />

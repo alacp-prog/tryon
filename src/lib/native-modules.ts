@@ -22,7 +22,8 @@ function isTurboModuleKey(key: NativeModuleKey): key is keyof typeof TURBO_MODUL
 }
 
 export function isNativeModuleAvailable(key: NativeModuleKey): boolean {
-  if (isTurboModuleKey(key)) return TurboModuleRegistry.get(TURBO_MODULES[key]) != null;
+  // react-native-web has no TurboModuleRegistry.
+  if (isTurboModuleKey(key)) return TurboModuleRegistry?.get(TURBO_MODULES[key]) != null;
   return requireOptionalNativeModule(NATIVE_MODULES[key]) != null;
 }
 
