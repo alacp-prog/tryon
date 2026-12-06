@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { NormalizedPoint } from '@/types/product';
+import type { AnchorKind, NormalizedPoint } from '@/types/product';
 
 /** Bounding box (0..1) of the opaque pixels of a cutout, as reported by the Edge Function. */
 export interface AlphaBox {
@@ -47,21 +47,31 @@ export function parseCutoutResponse(data: unknown): CutoutResponse {
 
 /** Below this size the box is too unreliable to place anchors from. */
 const MIN_BOX_SIZE = 0.05;
-/** Shoulders of a garment photographed from the front, relative to its bounding box. */
-const SHOULDER_X = 0.24;
-const SHOULDER_Y = 0.09;
+/**
+ * Where points A / B usually sit on an item photographed from the front, relative to its
+ * bounding box: shoulders of a top, hip joints of trousers, ears under a hat or glasses.
+ */
+const ANCHOR_RATIOS: Record<AnchorKind, { x: number; y: number }> = {
+  shoulders: { x: 0.24, y: 0.09 },
+  hips: { x: 0.25, y: 0.12 },
+  head: { x: 0.12, y: 0.55 },
+};
 
 const round = (value: number) => Math.round(Math.min(Math.max(value, 0), 1) * 1000) / 1000;
 
 /**
- * US19 : default shoulder anchors from the cutout's opaque area, so the manager only
- * has to fine-tune them. Returns null when there is no usable box (keep the defaults).
+ * US19 (+ US10) : default anchors from the cutout's opaque area, so the manager only has to
+ * fine-tune them. Returns null when there is no usable box (keep the defaults).
  */
-export function suggestAnchors(alphaBox: AlphaBox | null): SuggestedAnchors | null {
+export function suggestAnchors(
+  alphaBox: AlphaBox | null,
+  kind: AnchorKind = 'shoulders'
+): SuggestedAnchors | null {
   if (!alphaBox || alphaBox.width < MIN_BOX_SIZE || alphaBox.height < MIN_BOX_SIZE) return null;
-  const y = round(alphaBox.y + alphaBox.height * SHOULDER_Y);
+  const ratio = ANCHOR_RATIOS[kind];
+  const y = round(alphaBox.y + alphaBox.height * ratio.y);
   return {
-    leftShoulder: { x: round(alphaBox.x + alphaBox.width * SHOULDER_X), y },
-    rightShoulder: { x: round(alphaBox.x + alphaBox.width * (1 - SHOULDER_X)), y },
+    leftShoulder: { x: round(alphaBox.x + alphaBox.width * ratio.x), y },
+    rightShoulder: { x: round(alphaBox.x + alphaBox.width * (1 - ratio.x)), y },
   };
 }

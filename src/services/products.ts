@@ -15,6 +15,7 @@ import {
   type ProductVariantRow,
 } from '@/services/product-mapper';
 import {
+  type AnchorKind,
   type NormalizedPoint,
   type Product,
   type ProductCategory,
@@ -279,6 +280,8 @@ export interface SaveTryOnImageInput {
   localUri: string;
   width: number;
   height: number;
+  /** US10 : épaules, hanches ou tête ; les deux points ci-dessous sont les points A / B. */
+  anchorKind: AnchorKind;
   leftShoulder: NormalizedPoint;
   rightShoulder: NormalizedPoint;
   /** US19 : photo d'origine du détourage, null pour un PNG importé à la main. */
@@ -300,6 +303,7 @@ export async function saveTryOnImage(input: SaveTryOnImageInput): Promise<void> 
       image_url: imageUrl,
       image_width: input.width,
       image_height: input.height,
+      anchor_kind: input.anchorKind,
       anchor_left_shoulder_x: input.leftShoulder.x,
       anchor_left_shoulder_y: input.leftShoulder.y,
       anchor_right_shoulder_x: input.rightShoulder.x,

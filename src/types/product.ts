@@ -17,11 +17,25 @@ export interface NormalizedPoint {
   y: number;
 }
 
+/**
+ * US10 : partie du corps sur laquelle le vêtement s'ajuste.
+ * shoulders → épaules (haut, robe, veste) · hips → hanches (bas) · head → oreilles (accessoire).
+ */
+export const ANCHOR_KINDS = ['shoulders', 'hips', 'head'] as const;
+export type AnchorKind = (typeof ANCHOR_KINDS)[number];
+
 export interface TryOnImage {
   productId: string;
   imageUrl: string;
   imageWidth: number;
   imageHeight: number;
+  /** US10 : épaules, hanches ou tête. */
+  anchorKind: AnchorKind;
+  /**
+   * Point A (à gauche de l'écran) et point B (à droite), normalisés 0..1.
+   * Les noms viennent des colonnes historiques anchor_*_shoulder_* : selon anchorKind,
+   * ce sont les épaules, les hanches ou les oreilles.
+   */
   leftShoulder: NormalizedPoint;
   rightShoulder: NormalizedPoint;
   /** US19 : photo d'origine du détourage automatique (sert à la correction US20), sinon null. */
@@ -159,7 +173,7 @@ export const anchorsSchema = z
     rightShoulder: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
   })
   .refine((a) => a.leftShoulder.x < a.rightShoulder.x, {
-    message: 'L’épaule gauche doit être à gauche de l’épaule droite.',
+    message: 'Le point gauche doit être à gauche du point droit.',
   });
 
 /** Returns the first validation message of a zod error, for display in forms. */

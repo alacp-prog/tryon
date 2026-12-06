@@ -7,8 +7,9 @@ import { ThemedText } from '@/components/themed-text';
 import { GarmentOverlay } from '@/components/tryon/garment-overlay';
 import { Button } from '@/components/ui/button';
 import { Spacing } from '@/constants/theme';
-import { fitGarmentToShoulders } from '@/features/tryon/garment-fit';
-import { shouldersInView, type Size } from '@/features/tryon/pose-shoulders';
+import { PHOTO_HINTS } from '@/features/tryon/anchor-kinds';
+import { fitGarmentToAnchors, garmentSpecOf } from '@/features/tryon/garment-fit';
+import { anchorsInView, type Size } from '@/features/tryon/pose-anchors';
 import { useTheme } from '@/hooks/use-theme';
 import {
   pickPhotoFromGallery,
@@ -27,7 +28,7 @@ type Status =
   | { kind: 'ready'; detection: PoseDetection }
   | { kind: 'error'; message: string };
 
-/** US06 : essayage sur une photo fixe du client. */
+/** US06 : essayage sur une photo fixe du client (US10 : épaules, hanches ou tête). */
 export function PhotoTryOn({ garment }: PhotoTryOnProps) {
   const theme = useTheme();
   const [photo, setPhoto] = useState<PickedImage | null>(null);
@@ -37,14 +38,14 @@ export function PhotoTryOn({ garment }: PhotoTryOnProps) {
 
   const placement = useMemo(() => {
     if (status.kind !== 'ready') return null;
-    const shoulders = shouldersInView(status.detection, status.detection.imageSize, viewSize);
-    if (!shoulders) return null;
-    return fitGarmentToShoulders(shoulders, {
-      width: garment.imageWidth,
-      height: garment.imageHeight,
-      leftShoulder: garment.leftShoulder,
-      rightShoulder: garment.rightShoulder,
-    });
+    const body = anchorsInView(
+      status.detection,
+      garment.anchorKind,
+      status.detection.imageSize,
+      viewSize
+    );
+    if (!body) return null;
+    return fitGarmentToAnchors(body, garmentSpecOf(garment));
   }, [status, viewSize, garment]);
 
   const analyze = async (picked: PickedImage | null) => {
@@ -79,7 +80,7 @@ export function PhotoTryOn({ garment }: PhotoTryOnProps) {
       : status.kind === 'error'
         ? status.message
         : status.kind === 'ready' && !placement
-          ? 'Épaules non visibles : reprenez la photo de face, épaules dégagées.'
+          ? PHOTO_HINTS[garment.anchorKind]
           : null;
 
   return (
@@ -100,7 +101,7 @@ export function PhotoTryOn({ garment }: PhotoTryOnProps) {
       </View>
 
       {hint ? (
-        <ThemedText type="small" style={styles.hint}>
+        <ThemedText type="small" style={styles.hint} accessibilityLiveRegion="polite">
           {hint}
         </ThemedText>
       ) : null}

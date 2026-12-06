@@ -23,7 +23,7 @@ interface GarmentStripProps {
 export function GarmentStrip({ products, currentId, isLoading, error, onSelect }: GarmentStripProps) {
   const theme = useTheme();
 
-  if (isLoading && products.length <= 1) {
+  if (isLoading) {
     return (
       <View style={styles.placeholder}>
         <ActivityIndicator />

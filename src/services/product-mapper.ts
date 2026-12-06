@@ -1,6 +1,8 @@
 import {
+  ANCHOR_KINDS,
   PRODUCT_CATEGORIES,
   PRODUCT_SIZES,
+  type AnchorKind,
   type Product,
   type ProductCategory,
   type ProductSize,
@@ -19,6 +21,8 @@ export interface TryOnImageRow {
   anchor_right_shoulder_y: number;
   /** US19 : absente avant la migration 0005. */
   source_image_url?: string | null;
+  /** US10 : absente avant la migration 0005 (= épaules). */
+  anchor_kind?: string | null;
 }
 
 export interface ProductVariantRow {
@@ -42,12 +46,18 @@ export interface ProductRow {
   product_variants?: ProductVariantRow[] | null;
 }
 
+/** US10 : 'shoulders' when the column is missing (before 0005) or holds an unknown value. */
+export function toAnchorKind(value: string | null | undefined): AnchorKind {
+  return (ANCHOR_KINDS as readonly string[]).includes(value ?? '') ? (value as AnchorKind) : 'shoulders';
+}
+
 export function toTryOnImage(row: TryOnImageRow): TryOnImage {
   return {
     productId: row.product_id,
     imageUrl: row.image_url,
     imageWidth: row.image_width,
     imageHeight: row.image_height,
+    anchorKind: toAnchorKind(row.anchor_kind),
     leftShoulder: { x: row.anchor_left_shoulder_x, y: row.anchor_left_shoulder_y },
     rightShoulder: { x: row.anchor_right_shoulder_x, y: row.anchor_right_shoulder_y },
     sourceImageUrl: row.source_image_url ?? null,

@@ -1,5 +1,6 @@
 import {
   formatPrice,
+  toAnchorKind,
   toProduct,
   toVariant,
   type ProductRow,
@@ -38,6 +39,17 @@ describe('toProduct', () => {
     expect(product.price).toBe(89.5);
     expect(product.description).toBe('');
     expect(product.tryOnImage?.leftShoulder).toEqual({ x: 0.3, y: 0.15 });
+  });
+
+  it('reads the anchor kind, shoulders by default (US10)', () => {
+    expect(toProduct(row).tryOnImage?.anchorKind).toBe('shoulders');
+    expect(
+      toProduct({ ...row, product_tryon_images: { ...tryOnRow, anchor_kind: 'hips' } }).tryOnImage
+        ?.anchorKind
+    ).toBe('hips');
+    expect(toAnchorKind('head')).toBe('head');
+    expect(toAnchorKind('genoux')).toBe('shoulders');
+    expect(toAnchorKind(null)).toBe('shoulders');
   });
 
   it('keeps the cutout source photo when there is one (US19)', () => {

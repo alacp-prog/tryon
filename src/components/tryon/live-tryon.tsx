@@ -9,22 +9,24 @@ import { GarmentOverlay } from '@/components/tryon/garment-overlay';
 import { Button } from '@/components/ui/button';
 import { ScreenState } from '@/components/ui/screen-state';
 import { Spacing } from '@/constants/theme';
+import { LIVE_HINTS } from '@/features/tryon/anchor-kinds';
 import {
-  fitGarmentToShoulders,
-  smoothShoulders,
+  fitGarmentToAnchors,
+  garmentSpecOf,
+  smoothAnchors,
+  type AnchorPair,
   type GarmentPlacement,
-  type ShoulderPair,
 } from '@/features/tryon/garment-fit';
-import { shouldersInView, type Size } from '@/features/tryon/pose-shoulders';
-import type { TryOnImage } from '@/types/product';
+import { anchorsInView, type Size } from '@/features/tryon/pose-anchors';
+import type { AnchorKind, TryOnImage } from '@/types/product';
 
 interface LiveTryOnProps {
   garment: TryOnImage;
 }
 
-/** Weight of the newest frame in the shoulder smoothing (US07). */
+/** Weight of the newest frame in the body points smoothing (US07). */
 const SMOOTHING_ALPHA = 0.45;
-/** Hide the garment if no shoulders were seen for this long. */
+/** Hide the garment if the body points weren't seen for this long. */
 const LOST_TRACKING_MS = 600;
 
 type Permission = 'pending' | 'granted' | 'denied';
@@ -35,7 +37,7 @@ const ERROR_MESSAGES: Partial<Record<InferenceError['code'], string>> = {
   modelInitialization: 'Le modèle de détection n’a pas pu démarrer.',
 };
 
-/** US07 : le vêtement suit les mouvements du client en temps réel. */
+/** US07 : le vêtement suit les mouvements du client en temps réel (US10 : épaules, hanches ou tête). */
 export function LiveTryOn({ garment }: LiveTryOnProps) {
   const [permission, setPermission] = useState<Permission>('pending');
   const [isFocused, setIsFocused] = useState(true);
@@ -45,7 +47,8 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
   const [cameraKey, setCameraKey] = useState(0);
 
   const viewSize = useRef<Size>({ width: 0, height: 0 });
-  const smoothed = useRef<ShoulderPair | null>(null);
+  const smoothed = useRef<AnchorPair | null>(null);
+  const smoothedKind = useRef<AnchorKind>(garment.anchorKind);
   const lastSeenAt = useRef(0);
 
   useEffect(() => {
@@ -68,10 +71,16 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
 
   const onLandmark = (frame: PoseFrame) => {
     const imageSize = { width: frame.additionalData.width, height: frame.additionalData.height };
-    const shoulders = shouldersInView(frame, imageSize, viewSize.current);
+    const kind = garment.anchorKind;
+    // Another body part (US08 garment switch): don't ease from the previous points.
+    if (smoothedKind.current !== kind) {
+      smoothedKind.current = kind;
+      smoothed.current = null;
+    }
+    const body = anchorsInView(frame, kind, imageSize, viewSize.current);
     const now = Date.now();
 
-    if (!shoulders) {
+    if (!body) {
       if (now - lastSeenAt.current > LOST_TRACKING_MS) {
         smoothed.current = null;
         setPlacement(null);
@@ -80,15 +89,8 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
     }
 
     lastSeenAt.current = now;
-    smoothed.current = smoothShoulders(smoothed.current, shoulders, SMOOTHING_ALPHA);
-    setPlacement(
-      fitGarmentToShoulders(smoothed.current, {
-        width: garment.imageWidth,
-        height: garment.imageHeight,
-        leftShoulder: garment.leftShoulder,
-        rightShoulder: garment.rightShoulder,
-      })
-    );
+    smoothed.current = smoothAnchors(smoothed.current, body, SMOOTHING_ALPHA);
+    setPlacement(fitGarmentToAnchors(smoothed.current, garmentSpecOf(garment)));
   };
 
   const resetTracking = () => {
@@ -142,8 +144,11 @@ export function LiveTryOn({ garment }: LiveTryOnProps) {
         {placement ? <GarmentOverlay imageUrl={garment.imageUrl} placement={placement} /> : null}
         {!placement ? (
           <View style={styles.hintBox}>
-            <ThemedText type="smallBold" style={styles.hintText}>
-              Reculez et placez-vous face à la caméra, épaules visibles.
+            <ThemedText
+              type="smallBold"
+              style={styles.hintText}
+              accessibilityLiveRegion="polite">
+              {LIVE_HINTS[garment.anchorKind]}
             </ThemedText>
           </View>
         ) : null}

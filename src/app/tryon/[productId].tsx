@@ -1,18 +1,24 @@
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedView } from '@/components/themed-view';
 import { GarmentStrip } from '@/components/tryon/garment-strip';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { ScreenState } from '@/components/ui/screen-state';
 import { Spacing } from '@/constants/theme';
 import { stripProducts, tryOnImageUrls } from '@/features/tryon/garment-strip';
 import { isNativeModuleAvailable, OUTDATED_BUILD_MESSAGE } from '@/lib/native-modules';
 import { getProduct, listTryOnProducts } from '@/services/products';
-import type { Product } from '@/types/product';
+import {
+  CATEGORY_LABELS,
+  PRODUCT_CATEGORIES,
+  type Product,
+  type ProductCategory,
+} from '@/types/product';
 
 type Mode = 'live' | 'photo';
 
@@ -38,13 +44,17 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** US06 + US07 : essayage en direct ou sur photo · US08 : changer de vêtement. */
+/**
+ * US06 + US07 : essayage en direct ou sur photo · US08 : changer de vêtement ·
+ * US10 : autres catégories (bas, accessoires) via les chips au-dessus de la bande.
+ */
 export default function TryOnScreen() {
   const { productId } = useLocalSearchParams<{ productId: string }>();
   const [product, setProduct] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('live');
   const [strip, setStrip] = useState<StripState>({ products: [], isLoading: true, error: null });
+  const [stripCategory, setStripCategory] = useState<ProductCategory | null>(null);
   // Id of the garment on screen: a param change coming from the strip needs no reload.
   const shownId = useRef<string | null>(null);
 
@@ -66,7 +76,7 @@ export default function TryOnScreen() {
   useEffect(() => {
     if (!canTryOn) return;
     let isMounted = true;
-    listTryOnProducts()
+    listTryOnProducts(stripCategory ?? undefined)
       .then((products) => {
         if (!isMounted) return;
         setStrip({ products, isLoading: false, error: null });
@@ -79,7 +89,13 @@ export default function TryOnScreen() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [stripCategory]);
+
+  const selectCategory = (category: ProductCategory | null) => {
+    if (category === stripCategory) return;
+    setStrip((current) => ({ ...current, isLoading: true, error: null }));
+    setStripCategory(category);
+  };
 
   /** Swaps the garment in place: the camera keeps running and the photo stays loaded. */
   const selectGarment = (next: Product) => {
@@ -128,6 +144,25 @@ export default function TryOnScreen() {
           />
         </View>
         <View style={styles.stage}>{renderStage(product)}</View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categories}
+          accessibilityLabel="Catégories de vêtements à essayer">
+          <Chip
+            label="Tous"
+            selected={stripCategory === null}
+            onPress={() => selectCategory(null)}
+          />
+          {PRODUCT_CATEGORIES.map((category) => (
+            <Chip
+              key={category}
+              label={CATEGORY_LABELS[category]}
+              selected={stripCategory === category}
+              onPress={() => selectCategory(category)}
+            />
+          ))}
+        </ScrollView>
         <GarmentStrip
           products={stripProducts(strip.products, product)}
           currentId={product.id}
@@ -167,5 +202,8 @@ const styles = StyleSheet.create({
   },
   stage: {
     flex: 1,
+  },
+  categories: {
+    gap: Spacing.two,
   },
 });

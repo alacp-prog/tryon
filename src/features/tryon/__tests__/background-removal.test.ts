@@ -55,6 +55,15 @@ describe('suggestAnchors (US19)', () => {
     expect(anchors.leftShoulder.x).toBeLessThan(anchors.rightShoulder.x);
   });
 
+  it('adapts to the body part (US10)', () => {
+    const box = { x: 0, y: 0, width: 1, height: 1 };
+    expect(suggestAnchors(box, 'hips')).toEqual({
+      leftShoulder: { x: 0.25, y: 0.12 },
+      rightShoulder: { x: 0.75, y: 0.12 },
+    });
+    expect(suggestAnchors(box, 'head')?.leftShoulder).toEqual({ x: 0.12, y: 0.55 });
+  });
+
   it('returns null without a usable box', () => {
     expect(suggestAnchors(null)).toBeNull();
     expect(suggestAnchors({ x: 0.5, y: 0.5, width: 0.01, height: 0.5 })).toBeNull();
