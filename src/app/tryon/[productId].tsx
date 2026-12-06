@@ -1,17 +1,26 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedView } from '@/components/themed-view';
+import { GarmentStrip } from '@/components/tryon/garment-strip';
 import { Button } from '@/components/ui/button';
 import { ScreenState } from '@/components/ui/screen-state';
 import { Spacing } from '@/constants/theme';
+import { stripProducts, tryOnImageUrls } from '@/features/tryon/garment-strip';
 import { isNativeModuleAvailable, OUTDATED_BUILD_MESSAGE } from '@/lib/native-modules';
-import { getProduct } from '@/services/products';
+import { getProduct, listTryOnProducts } from '@/services/products';
 import type { Product } from '@/types/product';
 
 type Mode = 'live' | 'photo';
+
+interface StripState {
+  products: Product[];
+  isLoading: boolean;
+  error: string | null;
+}
 
 const canTryOn = isNativeModuleAvailable('pose') && isNativeModuleAvailable('imagePicker');
 
@@ -25,23 +34,72 @@ const { PhotoTryOn } = canTryOn
   : { PhotoTryOn: null };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-/** US06 + US07 : écran d'essayage, en direct ou sur photo. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** US06 + US07 : essayage en direct ou sur photo · US08 : changer de vêtement. */
 export default function TryOnScreen() {
   const { productId } = useLocalSearchParams<{ productId: string }>();
   const [product, setProduct] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('live');
+  const [strip, setStrip] = useState<StripState>({ products: [], isLoading: true, error: null });
+  // Id of the garment on screen: a param change coming from the strip needs no reload.
+  const shownId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!productId) return;
+    if (!productId || productId === shownId.current) return;
     let isMounted = true;
     getProduct(productId)
-      .then((loaded) => isMounted && setProduct(loaded))
-      .catch((err: unknown) => isMounted && setError(err instanceof Error ? err.message : String(err)));
+      .then((loaded) => {
+        if (!isMounted) return;
+        shownId.current = loaded.id;
+        setProduct(loaded);
+      })
+      .catch((err: unknown) => isMounted && setError(messageOf(err)));
     return () => {
       isMounted = false;
     };
   }, [productId]);
+
+  useEffect(() => {
+    if (!canTryOn) return;
+    let isMounted = true;
+    listTryOnProducts()
+      .then((products) => {
+        if (!isMounted) return;
+        setStrip({ products, isLoading: false, error: null });
+        // Download every garment PNG now so switching is instant.
+        Image.prefetch(tryOnImageUrls(products), 'memory-disk').catch(() => undefined);
+      })
+      .catch((err: unknown) => {
+        if (isMounted) setStrip({ products: [], isLoading: false, error: messageOf(err) });
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  /** Swaps the garment in place: the camera keeps running and the photo stays loaded. */
+  const selectGarment = (next: Product) => {
+    if (next.id === shownId.current) return;
+    shownId.current = next.id;
+    setProduct(next);
+    router.setParams({ productId: next.id });
+  };
+
+  const renderStage = (current: Product) => {
+    if (!LiveTryOn || !PhotoTryOn) return null;
+    if (!current.tryOnImage) {
+      return <ScreenState kind="empty" message="Ce vêtement n’est pas encore essayable." />;
+    }
+    return mode === 'live' ? (
+      <LiveTryOn garment={current.tryOnImage} />
+    ) : (
+      <PhotoTryOn garment={current.tryOnImage} />
+    );
+  };
 
   const renderBody = () => {
     if (!LiveTryOn || !PhotoTryOn) {
@@ -51,11 +109,8 @@ export default function TryOnScreen() {
           : OUTDATED_BUILD_MESSAGE;
       return <ScreenState kind="error" message={message} />;
     }
-    if (error) return <ScreenState kind="error" message={error} />;
+    if (error && !product) return <ScreenState kind="error" message={error} />;
     if (!product) return <ScreenState kind="loading" message="Chargement du vêtement…" />;
-    if (!product.tryOnImage) {
-      return <ScreenState kind="empty" message="Ce vêtement n’est pas encore essayable." />;
-    }
     return (
       <View style={styles.body}>
         <View style={styles.modes}>
@@ -72,11 +127,14 @@ export default function TryOnScreen() {
             style={styles.mode}
           />
         </View>
-        {mode === 'live' ? (
-          <LiveTryOn garment={product.tryOnImage} />
-        ) : (
-          <PhotoTryOn garment={product.tryOnImage} />
-        )}
+        <View style={styles.stage}>{renderStage(product)}</View>
+        <GarmentStrip
+          products={stripProducts(strip.products, product)}
+          currentId={product.id}
+          isLoading={strip.isLoading}
+          error={strip.error}
+          onSelect={selectGarment}
+        />
       </View>
     );
   };
@@ -105,6 +163,9 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   mode: {
+    flex: 1,
+  },
+  stage: {
     flex: 1,
   },
 });

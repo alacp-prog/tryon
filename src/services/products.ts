@@ -11,6 +11,7 @@ import {
 import {
   type NormalizedPoint,
   type Product,
+  type ProductCategory,
   type ProductFormValues,
   type ProductVariant,
   type VariantFormValues,
@@ -61,6 +62,27 @@ export async function listActiveProducts(
     .range(from, from + CATALOG_PAGE_SIZE - 1);
 
   if (error) throw new Error('Impossible de charger le catalogue.');
+  return (data as ProductRow[]).map(toProduct);
+}
+
+/** Inner join: only products that have a try-on image. Variants aren't needed in the strip. */
+const TRYON_PRODUCT_SELECT =
+  'id, name, description, price, category, image_url, is_active, created_at, product_tryon_images!inner(*)';
+const TRYON_STRIP_LIMIT = 60;
+
+/** US08 (+ US10) : vêtements essayables, pour en changer pendant l'essayage. */
+export async function listTryOnProducts(category?: ProductCategory): Promise<Product[]> {
+  let request = getSupabase()
+    .from('products')
+    .select(TRYON_PRODUCT_SELECT)
+    .eq('is_active', true);
+  if (category) request = request.eq('category', category);
+
+  const { data, error } = await request
+    .order('created_at', { ascending: false })
+    .limit(TRYON_STRIP_LIMIT);
+
+  if (error) throw new Error('Impossible de charger les autres vêtements.');
   return (data as ProductRow[]).map(toProduct);
 }
 
