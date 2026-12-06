@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { BodyProcessor } from '@/components/body-processor';
 import { ApiKeySheet } from '@/components/studio/api-key-sheet';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Accent, Danger, Spacing, Success } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { isNativeModuleAvailable, OUTDATED_BUILD_MESSAGE } from '@/lib/native-modules';
 import { getApiKey, setApiKey } from '@/services/body-segmenter';
 import {
   pickPhotoFromGallery,
@@ -28,6 +29,11 @@ const SAMPLE_MODEL: PickedImage = {
   width: 720,
   height: 960,
 };
+
+// Loaded lazily: importing expo-camera crashes if the installed build doesn't contain it.
+const CameraCapture = lazy(() =>
+  import('@/components/camera-capture').then((m) => ({ default: m.CameraCapture }))
+);
 
 type ViewMode = 'studio' | 'original';
 const VIEW_OPTIONS = [
@@ -51,6 +57,7 @@ export function BodyCameraStudio() {
   const [bgColor, setBgColor] = useState<string>(STUDIO_BACKGROUNDS[0].value);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(Boolean(getApiKey()));
+  const [cameraVisible, setCameraVisible] = useState(false);
 
   const analyze = (picked: PickedImage | null) => {
     if (!picked) return;
@@ -59,6 +66,23 @@ export function BodyCameraStudio() {
     setError(null);
     setViewMode('studio');
     setIsProcessing(true);
+  };
+
+  const openCamera = async () => {
+    if (Platform.OS === 'web') {
+      analyze(await takePhotoWithCamera());
+      return;
+    }
+    if (!isNativeModuleAvailable('camera')) {
+      Alert.alert('Recompilation requise', OUTDATED_BUILD_MESSAGE);
+      return;
+    }
+    setCameraVisible(true);
+  };
+
+  const onCapture = (picked: PickedImage) => {
+    setCameraVisible(false);
+    analyze(picked);
   };
 
   const onResult = useCallback((next: DetectionResult) => {
@@ -111,7 +135,7 @@ export function BodyCameraStudio() {
 
       {!image || !displayedUri ? (
         <StudioEmptyState
-          onCamera={async () => analyze(await takePhotoWithCamera())}
+          onCamera={openCamera}
           onGallery={async () => analyze(await pickPhotoFromGallery())}
           onDemo={() => analyze(SAMPLE_MODEL)}
         />
@@ -190,7 +214,7 @@ export function BodyCameraStudio() {
               <Button
                 label="Nouvelle photo"
                 variant="secondary"
-                onPress={async () => analyze(await takePhotoWithCamera())}
+                onPress={openCamera}
                 disabled={isProcessing}
                 style={styles.flex}
               />
@@ -199,6 +223,12 @@ export function BodyCameraStudio() {
           </View>
         </View>
       )}
+
+      {cameraVisible ? (
+        <Suspense fallback={null}>
+          <CameraCapture onClose={() => setCameraVisible(false)} onCapture={onCapture} />
+        </Suspense>
+      ) : null}
 
       {settingsVisible ? (
         <ApiKeySheet

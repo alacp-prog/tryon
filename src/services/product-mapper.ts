@@ -1,4 +1,12 @@
-import { PRODUCT_CATEGORIES, type Product, type ProductCategory, type TryOnImage } from '@/types/product';
+import {
+  PRODUCT_CATEGORIES,
+  PRODUCT_SIZES,
+  type Product,
+  type ProductCategory,
+  type ProductSize,
+  type ProductVariant,
+  type TryOnImage,
+} from '@/types/product';
 
 export interface TryOnImageRow {
   product_id: string;
@@ -11,6 +19,14 @@ export interface TryOnImageRow {
   anchor_right_shoulder_y: number;
 }
 
+export interface ProductVariantRow {
+  id: string;
+  product_id: string;
+  color: string;
+  size: string;
+  stock: number;
+}
+
 export interface ProductRow {
   id: string;
   name: string;
@@ -21,6 +37,7 @@ export interface ProductRow {
   is_active: boolean;
   created_at: string;
   product_tryon_images?: TryOnImageRow | TryOnImageRow[] | null;
+  product_variants?: ProductVariantRow[] | null;
 }
 
 export function toTryOnImage(row: TryOnImageRow): TryOnImage {
@@ -38,6 +55,29 @@ function toCategory(value: string): ProductCategory {
   return (PRODUCT_CATEGORIES as readonly string[]).includes(value)
     ? (value as ProductCategory)
     : 'haut';
+}
+
+function toSize(value: string): ProductSize {
+  return (PRODUCT_SIZES as readonly string[]).includes(value) ? (value as ProductSize) : 'TU';
+}
+
+export function toVariant(row: ProductVariantRow): ProductVariant {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    color: row.color,
+    size: toSize(row.size),
+    stock: Math.max(0, Number(row.stock) || 0),
+  };
+}
+
+/** Variants sorted by color, then by size order (XS → XXL → TU). */
+export function sortVariants(variants: ProductVariant[]): ProductVariant[] {
+  return [...variants].sort(
+    (a, b) =>
+      a.color.localeCompare(b.color, 'fr') ||
+      PRODUCT_SIZES.indexOf(a.size) - PRODUCT_SIZES.indexOf(b.size)
+  );
 }
 
 /** Supabase returns a 1-1 relation either as an object or a one-element array. */
@@ -58,6 +98,7 @@ export function toProduct(row: ProductRow): Product {
     isActive: row.is_active,
     createdAt: row.created_at,
     tryOnImage: tryOnRow ? toTryOnImage(tryOnRow) : null,
+    variants: sortVariants((row.product_variants ?? []).map(toVariant)),
   };
 }
 

@@ -21,7 +21,10 @@
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.anonymous.tryon"
+      "package": "com.anonymous.tryon",
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "output": "server",
@@ -44,8 +47,25 @@
           "photosPermission": "L'application a besoin d'accéder à vos photos."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "L'application a besoin d'accéder à la caméra pour prendre une photo de votre corps.",
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-sharing",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false,
+            "extraProguardRules": "-keep class com.google.mediapipe.** { *; }\n-keep class com.google.protobuf.** { *; }\n-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }\n-dontwarn com.google.mediapipe.**"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -61,6 +81,9 @@
       "eas": {
         "projectId": "e452df46-b596-4d63-951f-8e93b6172da5"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e452df46-b596-4d63-951f-8e93b6172da5"
     }
   }
 }

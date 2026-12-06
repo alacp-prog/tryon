@@ -1,13 +1,23 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FilterPanel } from '@/components/catalog/filter-panel';
 import { ProductCard } from '@/components/catalog/product-card';
+import { SearchBar } from '@/components/catalog/search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ScreenState } from '@/components/ui/screen-state';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import {
+  countActiveFilters,
+  DEFAULT_FILTERS,
+  hasCriteria,
+  SEARCH_DEBOUNCE_MS,
+  type CatalogFilters,
+} from '@/features/catalog/filters';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '@/lib/supabase';
 import { CATALOG_PAGE_SIZE, listActiveProducts } from '@/services/products';
 import type { Product } from '@/types/product';
@@ -30,45 +40,80 @@ const INITIAL_STATE: CatalogState = {
   error: null,
 };
 
-/** US01 : le client consulte le catalogue. */
+/** US01 : catalogue · US02 : recherche · US03 : filtres. */
 export default function CatalogScreen() {
   const [state, setState] = useState<CatalogState>(INITIAL_STATE);
+  const [searchText, setSearchText] = useState('');
+  const [panelFilters, setPanelFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const debouncedSearch = useDebouncedValue(searchText, SEARCH_DEBOUNCE_MS);
+  const filters: CatalogFilters = { ...panelFilters, query: debouncedSearch };
+  const filtersKey = JSON.stringify(filters);
+  // Ignore responses of requests made with older criteria (fast typing).
+  const requestId = useRef(0);
 
-  const loadPage = useCallback(async (page: number, mode: 'replace' | 'append') => {
-    try {
-      const products = await listActiveProducts(page);
-      setState((previous) => ({
-        products: mode === 'replace' ? products : [...previous.products, ...products],
-        page,
-        hasMore: products.length === CATALOG_PAGE_SIZE,
-        isLoading: false,
-        isRefreshing: false,
-        error: null,
-      }));
-    } catch (error) {
-      setState((previous) => ({
-        ...previous,
-        isLoading: false,
-        isRefreshing: false,
-        error: error instanceof Error ? error.message : 'Erreur inconnue.',
-      }));
-    }
-  }, []);
+  const loadPage = useCallback(
+    async (page: number, mode: 'replace' | 'append', criteria: CatalogFilters) => {
+      const currentRequest = ++requestId.current;
+      try {
+        const products = await listActiveProducts(page, criteria);
+        if (currentRequest !== requestId.current) return;
+        setState((previous) => ({
+          products: mode === 'replace' ? products : [...previous.products, ...products],
+          page,
+          hasMore: products.length === CATALOG_PAGE_SIZE,
+          isLoading: false,
+          isRefreshing: false,
+          error: null,
+        }));
+      } catch (error) {
+        if (currentRequest !== requestId.current) return;
+        setState((previous) => ({
+          ...previous,
+          isLoading: false,
+          isRefreshing: false,
+          error: error instanceof Error ? error.message : 'Erreur inconnue.',
+        }));
+      }
+    },
+    []
+  );
 
   useEffect(() => {
-    if (isSupabaseConfigured) loadPage(0, 'replace');
-  }, [loadPage]);
+    if (!isSupabaseConfigured) return;
+    // New criteria: start again from the first page.
+    setState((previous) => ({
+      ...previous,
+      products: [],
+      hasMore: true,
+      isLoading: true,
+      error: null,
+    }));
+    loadPage(0, 'replace', JSON.parse(filtersKey) as CatalogFilters);
+  }, [loadPage, filtersKey]);
 
   const refresh = () => {
     setState((previous) => ({ ...previous, isRefreshing: true }));
-    loadPage(0, 'replace');
+    loadPage(0, 'replace', filters);
   };
 
   const loadMore = () => {
     if (state.isLoading || state.isRefreshing || !state.hasMore || state.error) return;
     setState((previous) => ({ ...previous, isLoading: true }));
-    loadPage(state.page + 1, 'append');
+    loadPage(state.page + 1, 'append', filters);
   };
+
+  const resetCriteria = () => {
+    setSearchText('');
+    setPanelFilters(DEFAULT_FILTERS);
+  };
+
+  const applyFilters = (next: CatalogFilters) => {
+    setPanelFilters(next);
+    setFiltersOpen(false);
+  };
+
+  const isFiltering = hasCriteria(filters);
 
   const openTryOn = (product: Product) => {
     router.push({ pathname: '/tryon/[productId]', params: { productId: product.id } });
@@ -89,7 +134,7 @@ export default function CatalogScreen() {
           actionLabel="Réessayer"
           onAction={() => {
             setState(INITIAL_STATE);
-            loadPage(0, 'replace');
+            loadPage(0, 'replace', filters);
           }}
         />
       );
@@ -106,7 +151,16 @@ export default function CatalogScreen() {
         onEndReachedThreshold={0.5}
         refreshControl={<RefreshControl refreshing={state.isRefreshing} onRefresh={refresh} />}
         ListEmptyComponent={
-          <ScreenState kind="empty" message="Aucun vêtement disponible pour le moment." />
+          isFiltering ? (
+            <ScreenState
+              kind="empty"
+              message="Aucun vêtement ne correspond à votre recherche."
+              actionLabel="Effacer la recherche et les filtres"
+              onAction={resetCriteria}
+            />
+          ) : (
+            <ScreenState kind="empty" message="Aucun vêtement disponible pour le moment." />
+          )
         }
       />
     );
@@ -120,6 +174,14 @@ export default function CatalogScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Touchez un vêtement « Essayable » pour le voir sur vous.
           </ThemedText>
+          <SearchBar
+            value={searchText}
+            onChangeText={setSearchText}
+            activeFilterCount={countActiveFilters(panelFilters)}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen((open) => !open)}
+          />
+          {filtersOpen ? <FilterPanel filters={filters} onApply={applyFilters} /> : null}
         </View>
         {renderBody()}
       </SafeAreaView>
@@ -140,7 +202,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingVertical: Spacing.three,
-    gap: Spacing.one,
+    gap: Spacing.two,
   },
   list: {
     gap: Spacing.three,

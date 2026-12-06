@@ -4,6 +4,7 @@ import { requireOptionalNativeModule } from 'expo';
 export const NATIVE_MODULES = {
   sqlite: 'ExpoSQLite',
   imagePicker: 'ExponentImagePicker',
+  camera: 'ExpoCamera',
   pose: 'ExpoMediaPipePose',
 } as const;
 

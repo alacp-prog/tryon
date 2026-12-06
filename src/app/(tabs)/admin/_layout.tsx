@@ -20,6 +20,8 @@ export default function AdminLayout() {
       <Stack.Protected guard={isAdmin}>
         <Stack.Screen name="index" options={{ title: 'Mes produits' }} />
         <Stack.Screen name="products/new" options={{ title: 'Nouveau produit' }} />
+        <Stack.Screen name="products/[id]/edit" options={{ title: 'Modifier le produit' }} />
+        <Stack.Screen name="products/[id]/variants" options={{ title: 'Couleurs, tailles et stock' }} />
         <Stack.Screen name="products/[id]/tryon-image" options={{ title: 'Image d’essayage' }} />
       </Stack.Protected>
       <Stack.Protected guard={!isAdmin}>

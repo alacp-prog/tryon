@@ -1,21 +1,62 @@
 import { File } from 'expo-file-system';
 
+import { sanitizeSearch, type CatalogFilters, DEFAULT_FILTERS } from '@/features/catalog/filters';
 import { getSupabase } from '@/lib/supabase';
-import { toProduct, type ProductRow } from '@/services/product-mapper';
-import { type NormalizedPoint, type Product, type ProductFormValues } from '@/types/product';
+import {
+  toProduct,
+  toVariant,
+  type ProductRow,
+  type ProductVariantRow,
+} from '@/services/product-mapper';
+import {
+  type NormalizedPoint,
+  type Product,
+  type ProductFormValues,
+  type ProductVariant,
+  type VariantFormValues,
+} from '@/types/product';
 
 const BUCKET = 'product-images';
 const PRODUCT_SELECT =
-  'id, name, description, price, category, image_url, is_active, created_at, product_tryon_images(*)';
+  'id, name, description, price, category, image_url, is_active, created_at, product_tryon_images(*), product_variants(id, product_id, color, size, stock)';
+const VARIANT_SELECT = 'id, product_id, color, size, stock';
 
 export const CATALOG_PAGE_SIZE = 20;
 
-export async function listActiveProducts(page: number): Promise<Product[]> {
+/**
+ * US03 : ids of products having an in-stock variant matching the color and/or size.
+ * Returns null when no variant filter is set.
+ */
+async function productIdsMatchingVariant(filters: CatalogFilters): Promise<string[] | null> {
+  if (!filters.color && !filters.size) return null;
+  let request = getSupabase().from('product_variants').select('product_id').gt('stock', 0);
+  if (filters.color) request = request.ilike('color', filters.color);
+  if (filters.size) request = request.eq('size', filters.size);
+
+  const { data, error } = await request;
+  if (error) throw new Error('Impossible d’appliquer les filtres.');
+  return [...new Set((data as { product_id: string }[]).map((row) => row.product_id))];
+}
+
+/** US01 + US02 + US03 : catalogue client paginé, avec recherche et filtres. */
+export async function listActiveProducts(
+  page: number,
+  filters: CatalogFilters = DEFAULT_FILTERS
+): Promise<Product[]> {
   const from = page * CATALOG_PAGE_SIZE;
-  const { data, error } = await getSupabase()
-    .from('products')
-    .select(PRODUCT_SELECT)
-    .eq('is_active', true)
+  const variantProductIds = await productIdsMatchingVariant(filters);
+  if (variantProductIds && variantProductIds.length === 0) return [];
+
+  let request = getSupabase().from('products').select(PRODUCT_SELECT).eq('is_active', true);
+
+  const query = sanitizeSearch(filters.query);
+  if (query) request = request.or(`name.ilike.%${query}%,description.ilike.%${query}%`);
+  if (filters.category) request = request.eq('category', filters.category);
+  if (filters.minPrice !== null) request = request.gte('price', filters.minPrice);
+  if (filters.maxPrice !== null) request = request.lte('price', filters.maxPrice);
+  if (variantProductIds) request = request.in('id', variantProductIds);
+
+  const { data, error } = await request
     .order('created_at', { ascending: false })
     .range(from, from + CATALOG_PAGE_SIZE - 1);
 
@@ -87,11 +128,97 @@ export async function createProduct(
   );
   const { error: updateError } = await supabase
     .from('products')
-    .update({ image_url: imageUrl, updated_at: new Date().toISOString() })
+    .update({ image_url: imageUrl })
     .eq('id', created.id);
 
   if (updateError) throw new Error('Produit créé, mais l’image n’a pas pu être associée.');
   return { ...created, imageUrl };
+}
+
+/** US13 : le responsable modifie un produit (et éventuellement sa photo). */
+export async function updateProduct(
+  id: string,
+  values: ProductFormValues,
+  image: { uri: string; mimeType: string } | null
+): Promise<Product> {
+  const changes: Record<string, unknown> = {
+    name: values.name,
+    description: values.description,
+    price: values.price,
+    category: values.category,
+  };
+  if (image) {
+    // Cache-busting suffix so clients reload a replaced photo.
+    changes.image_url = await uploadImage(
+      image.uri,
+      `${id}/catalog-${Date.now()}.${extensionOf(image.mimeType)}`,
+      image.mimeType
+    );
+  }
+
+  const { data, error } = await getSupabase()
+    .from('products')
+    .update(changes)
+    .eq('id', id)
+    .select(PRODUCT_SELECT)
+    .single();
+
+  if (error || !data) throw new Error('La modification du produit a échoué.');
+  return toProduct(data as ProductRow);
+}
+
+/** US14 : active ou désactive un produit (un produit inactif disparaît du catalogue). */
+export async function setProductActive(id: string, isActive: boolean): Promise<void> {
+  const { error } = await getSupabase()
+    .from('products')
+    .update({ is_active: isActive })
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(
+      isActive ? 'La réactivation du produit a échoué.' : 'La désactivation du produit a échoué.'
+    );
+  }
+}
+
+/** US15 : ajoute une variante couleur × taille. */
+export async function addVariant(
+  productId: string,
+  values: VariantFormValues
+): Promise<ProductVariant> {
+  const { data, error } = await getSupabase()
+    .from('product_variants')
+    .insert({ product_id: productId, color: values.color, size: values.size, stock: values.stock })
+    .select(VARIANT_SELECT)
+    .single();
+
+  if (error?.code === '23505') {
+    throw new Error(`La variante ${values.color} / ${values.size} existe déjà.`);
+  }
+  if (error || !data) throw new Error('L’ajout de la variante a échoué.');
+  return toVariant(data as ProductVariantRow);
+}
+
+/** US15 : supprime une variante. */
+export async function deleteVariant(variantId: string): Promise<void> {
+  const { error } = await getSupabase().from('product_variants').delete().eq('id', variantId);
+  if (error) throw new Error('La suppression de la variante a échoué.');
+}
+
+/** US16 : met à jour la quantité réelle en stock d'une variante. */
+export async function updateVariantStock(variantId: string, stock: number): Promise<ProductVariant> {
+  if (!Number.isInteger(stock) || stock < 0) {
+    throw new Error('Le stock doit être un nombre entier positif.');
+  }
+  const { data, error } = await getSupabase()
+    .from('product_variants')
+    .update({ stock })
+    .eq('id', variantId)
+    .select(VARIANT_SELECT)
+    .single();
+
+  if (error || !data) throw new Error('La mise à jour du stock a échoué.');
+  return toVariant(data as ProductVariantRow);
 }
 
 export interface SaveTryOnImageInput {

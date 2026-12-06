@@ -1,4 +1,4 @@
-import { formatPrice, toProduct, type ProductRow } from '@/services/product-mapper';
+import { formatPrice, toProduct, toVariant, type ProductRow } from '@/services/product-mapper';
 import { validateTryOnFile } from '@/services/admin-image-picker';
 
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
@@ -37,6 +37,29 @@ describe('toProduct', () => {
   it('marks products without try-on image as not tryable', () => {
     expect(toProduct({ ...row, product_tryon_images: [] }).tryOnImage).toBeNull();
     expect(toProduct({ ...row, product_tryon_images: null }).tryOnImage).toBeNull();
+  });
+});
+
+describe('variants (US15 + US16)', () => {
+  it('maps and sorts variants by color then size', () => {
+    const product = toProduct({
+      ...row,
+      product_variants: [
+        { id: 'v1', product_id: 'p1', color: 'Noir', size: 'L', stock: 1 },
+        { id: 'v2', product_id: 'p1', color: 'Bleu', size: 'XL', stock: 4 },
+        { id: 'v3', product_id: 'p1', color: 'Bleu', size: 'S', stock: 0 },
+      ],
+    });
+    expect(product.variants.map((v) => `${v.color}-${v.size}`)).toEqual([
+      'Bleu-S',
+      'Bleu-XL',
+      'Noir-L',
+    ]);
+  });
+
+  it('defaults to an empty list and never returns a negative stock', () => {
+    expect(toProduct(row).variants).toEqual([]);
+    expect(toVariant({ id: 'v', product_id: 'p1', color: 'Noir', size: 'M', stock: -3 }).stock).toBe(0);
   });
 });
 

@@ -26,6 +26,38 @@ export interface TryOnImage {
   rightShoulder: NormalizedPoint;
 }
 
+/** US15 : tailles proposées, dans l'ordre d'affichage. TU = taille unique. */
+export const PRODUCT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'TU'] as const;
+export type ProductSize = (typeof PRODUCT_SIZES)[number];
+
+/** US15 : couleurs proposées par défaut (le responsable peut en saisir d'autres). */
+export const PRESET_COLORS: readonly { name: string; hex: string }[] = [
+  { name: 'Noir', hex: '#111111' },
+  { name: 'Blanc', hex: '#F5F5F5' },
+  { name: 'Gris', hex: '#8E8E93' },
+  { name: 'Beige', hex: '#D8C3A5' },
+  { name: 'Bleu', hex: '#2F5DA8' },
+  { name: 'Rouge', hex: '#C62828' },
+  { name: 'Vert', hex: '#2E7D32' },
+  { name: 'Rose', hex: '#E91E8C' },
+  { name: 'Jaune', hex: '#F2C230' },
+  { name: 'Marron', hex: '#6D4C41' },
+];
+
+export function colorHex(name: string): string | null {
+  const preset = PRESET_COLORS.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+  return preset?.hex ?? null;
+}
+
+/** US15 + US16 : une déclinaison couleur × taille et son stock réel. */
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  color: string;
+  size: ProductSize;
+  stock: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -36,7 +68,49 @@ export interface Product {
   isActive: boolean;
   createdAt: string;
   tryOnImage: TryOnImage | null;
+  variants: ProductVariant[];
 }
+
+/** Stock total, ou null si le produit n'a pas encore de variantes. */
+export function totalStock(product: Product): number | null {
+  if (product.variants.length === 0) return null;
+  return product.variants.reduce((sum, v) => sum + v.stock, 0);
+}
+
+export function availableColors(product: Product): string[] {
+  return [...new Set(product.variants.filter((v) => v.stock > 0).map((v) => v.color))];
+}
+
+export function availableSizes(product: Product): ProductSize[] {
+  const sizes = new Set(product.variants.filter((v) => v.stock > 0).map((v) => v.size));
+  return PRODUCT_SIZES.filter((s) => sizes.has(s));
+}
+
+export const LOW_STOCK_THRESHOLD = 3;
+
+/** US16 : quantité en stock saisie par le responsable (champ texte). */
+export const stockSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+$/, 'Le stock doit être un nombre entier positif.')
+  .transform(Number)
+  .pipe(z.number().max(100000, 'Le stock est trop élevé.'));
+
+/** US15 : ajout d'une variante. Un stock vide vaut 0. */
+export const variantFormSchema = z.object({
+  color: z
+    .string()
+    .trim()
+    .min(1, 'Choisissez ou saisissez une couleur.')
+    .max(40, 'Le nom de couleur est trop long (40 max).'),
+  size: z.enum(PRODUCT_SIZES, { error: 'Choisissez une taille.' }),
+  stock: z
+    .string()
+    .transform((value) => (value.trim() === '' ? '0' : value))
+    .pipe(stockSchema),
+});
+
+export type VariantFormValues = z.output<typeof variantFormSchema>;
 
 /** Form validation for US12 (ajout produit). Price comes from a text input. */
 export const productFormSchema = z.object({

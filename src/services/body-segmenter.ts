@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+
 import { boxCoverage, landmarksToBox } from '@/features/studio/body-box';
 import { isNativeModuleAvailable } from '@/lib/native-modules';
 import { ensureLocalFile } from '@/services/local-file';
@@ -70,6 +72,9 @@ export async function processWithRemoveBg(
   const formData = new FormData();
   if (/^https?:\/\//.test(base64OrUri)) {
     formData.append('image_url', base64OrUri);
+  } else if (base64OrUri.startsWith('file://')) {
+    // Photos from the in-app camera are files: read them as base64 only when needed.
+    formData.append('image_file_b64', await new File(base64OrUri).base64());
   } else {
     formData.append('image_file_b64', base64OrUri.replace(/^data:image\/\w+;base64,/, ''));
   }
