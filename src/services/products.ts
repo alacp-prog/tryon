@@ -74,14 +74,32 @@ export async function listAllProductsForAdmin(): Promise<Product[]> {
   return (data as ProductRow[]).map(toProduct);
 }
 
+const PRODUCT_NOT_FOUND = 'ProductNotFoundError';
+
+/** US04 : distingue « produit absent ou inactif » d'une vraie erreur réseau. */
+export function isProductNotFoundError(error: unknown): boolean {
+  return error instanceof Error && error.name === PRODUCT_NOT_FOUND;
+}
+
+function productNotFound(): Error {
+  const error = new Error('Produit introuvable.');
+  error.name = PRODUCT_NOT_FOUND;
+  return error;
+}
+
+/** Postgres code for a malformed uuid: the id in the URL can't exist. */
+const INVALID_UUID = '22P02';
+
 export async function getProduct(id: string): Promise<Product> {
   const { data, error } = await getSupabase()
     .from('products')
     .select(PRODUCT_SELECT)
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (error || !data) throw new Error('Produit introuvable.');
+  if (error?.code === INVALID_UUID) throw productNotFound();
+  if (error) throw new Error('Impossible de charger le produit.');
+  if (!data) throw productNotFound();
   return toProduct(data as ProductRow);
 }
 

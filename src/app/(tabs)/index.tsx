@@ -115,8 +115,8 @@ export default function CatalogScreen() {
 
   const isFiltering = hasCriteria(filters);
 
-  const openTryOn = (product: Product) => {
-    router.push({ pathname: '/tryon/[productId]', params: { productId: product.id } });
+  const openProduct = (product: Product) => {
+    router.push({ pathname: '/product/[id]', params: { id: product.id } });
   };
 
   const renderBody = () => {
@@ -146,7 +146,7 @@ export default function CatalogScreen() {
         numColumns={2}
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => <ProductCard product={item} onTryOn={openTryOn} />}
+        renderItem={({ item }) => <ProductCard product={item} onOpen={openProduct} />}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         refreshControl={<RefreshControl refreshing={state.isRefreshing} onRefresh={refresh} />}
@@ -172,7 +172,7 @@ export default function CatalogScreen() {
         <View style={styles.header}>
           <ThemedText type="subtitle">Catalogue</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Touchez un vêtement « Essayable » pour le voir sur vous.
+            Touchez un vêtement pour voir sa fiche et l’essayer.
           </ThemedText>
           <SearchBar
             value={searchText}

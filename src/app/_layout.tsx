@@ -15,6 +15,7 @@ export default function RootLayout() {
         <AnimatedSplashOverlay />
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="product/[id]" options={{ title: 'Fiche produit' }} />
           <Stack.Screen name="tryon/[productId]" options={{ title: 'Essayage virtuel' }} />
         </Stack>
       </AuthProvider>

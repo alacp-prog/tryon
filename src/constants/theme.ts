@@ -64,6 +64,7 @@ export const Spacing = {
 export const Accent = '#208AEF';
 export const Danger = '#E5484D';
 export const Success = '#30A46C';
+export const Warning = '#E5A000';
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

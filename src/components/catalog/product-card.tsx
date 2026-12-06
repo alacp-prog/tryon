@@ -16,10 +16,11 @@ import {
 
 interface ProductCardProps {
   product: Product;
-  onTryOn: (product: Product) => void;
+  /** US04 : ouvre la fiche produit. */
+  onOpen: (product: Product) => void;
 }
 
-export function ProductCard({ product, onTryOn }: ProductCardProps) {
+export function ProductCard({ product, onOpen }: ProductCardProps) {
   const theme = useTheme();
   const canTryOn = product.tryOnImage !== null;
   const stock = totalStock(product);
@@ -31,8 +32,8 @@ export function ProductCard({ product, onTryOn }: ProductCardProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${product.name}, ${formatPrice(product.price)}${canTryOn ? ', essayable' : ''}${isSoldOut ? ', rupture de stock' : ''}`}
-      disabled={!canTryOn}
-      onPress={() => onTryOn(product)}
+      accessibilityHint="Ouvre la fiche du produit"
+      onPress={() => onOpen(product)}
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.85 : 1 },
@@ -88,8 +89,8 @@ export function ProductCard({ product, onTryOn }: ProductCardProps) {
             Tailles : {sizes.join(' · ')}
           </ThemedText>
         ) : null}
-        <ThemedText type="small" style={{ color: canTryOn ? Accent : theme.textSecondary }}>
-          {canTryOn ? 'Essayer virtuellement ›' : 'Essayage bientôt disponible'}
+        <ThemedText type="small" style={{ color: Accent }}>
+          {canTryOn ? 'Voir la fiche et essayer ›' : 'Voir la fiche ›'}
         </ThemedText>
       </View>
     </Pressable>
