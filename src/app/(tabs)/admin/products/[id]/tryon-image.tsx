@@ -23,7 +23,7 @@ import {
   validateTryOnFile,
   type PickedFile,
 } from '@/services/admin-image-picker';
-import { removeBackground } from '@/services/background-removal';
+import { cutoutUnavailableReason, removeBackground } from '@/services/background-removal';
 import { getProduct, saveTryOnImage } from '@/services/products';
 import {
   ANCHOR_KINDS,
@@ -122,10 +122,13 @@ export default function TryOnImageScreen() {
     }
   };
 
-  /** US19 : photo du vêtement → détourage par l'Edge Function → éditeur d'ancres. */
+  /** US19 : photo du vêtement → détourage sur le téléphone → éditeur d'ancres. */
   const chooseAndRemoveBackground = async () => {
     if (!id) return;
-    setError(null);
+    // Checked before the picker: no photo to choose for nothing.
+    const unavailable = cutoutUnavailableReason();
+    setError(unavailable);
+    if (unavailable) return;
     try {
       const picked = await pickImageFile();
       if (!picked) return;
@@ -260,7 +263,8 @@ export default function TryOnImageScreen() {
         />
         {isRemoving ? (
           <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-            Détourage en cours, cela prend quelques secondes…
+            Détourage en cours sur le téléphone, cela prend quelques secondes (la première
+            fois, le modèle gratuit est téléchargé par les services Google Play)…
           </ThemedText>
         ) : null}
         <Button

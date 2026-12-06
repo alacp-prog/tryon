@@ -1,12 +1,16 @@
 import { requireOptionalNativeModule } from 'expo';
 import { TurboModuleRegistry } from 'react-native';
 
+import { TRYON_CUTOUT_MODULE_NAME } from '../../modules/tryon-cutout';
+
 /** Native modules this app needs; they only exist in a binary built after they were installed. */
 export const NATIVE_MODULES = {
   sqlite: 'ExpoSQLite',
   imagePicker: 'ExponentImagePicker',
   camera: 'ExpoCamera',
   pose: 'ExpoMediaPipePose',
+  /** US19 : détourage sur l'appareil (module local modules/tryon-cutout). */
+  cutout: TRYON_CUTOUT_MODULE_NAME,
 } as const;
 
 /** Libraries that register a React Native TurboModule instead of an Expo module. */
