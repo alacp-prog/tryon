@@ -24,6 +24,7 @@ export default function AdminLayout() {
         <Stack.Screen name="products/[id]/edit" options={{ title: 'Modifier le produit' }} />
         <Stack.Screen name="products/[id]/variants" options={{ title: 'Couleurs, tailles et stock' }} />
         <Stack.Screen name="products/[id]/tryon-image" options={{ title: 'Image d’essayage' }} />
+        <Stack.Screen name="products/[id]/cutout" options={{ title: 'Corriger le détourage' }} />
       </Stack.Protected>
       <Stack.Protected guard={!isAdmin}>
         <Stack.Screen name="login" options={{ title: 'Espace responsable' }} />

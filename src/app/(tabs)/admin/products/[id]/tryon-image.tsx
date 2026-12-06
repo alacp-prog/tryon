@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { AnchorEditor, type Anchors } from '@/components/admin/anchor-editor';
@@ -52,7 +52,7 @@ function messageOf(error: unknown): string {
 
 /**
  * US18 : import de l'image d'essayage · US19 : détourage automatique ·
- * US10 : partie du corps (épaules, hanches, tête).
+ * US10 : partie du corps (épaules, hanches, tête) · US20 : accès à la correction du détourage.
  */
 export default function TryOnImageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -66,12 +66,16 @@ export default function TryOnImageScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
+  const hasInitialAnchors = useRef(false);
 
-  useEffect(() => {
+  // Reloaded on focus so a corrected cutout (US20) shows up when coming back.
+  const load = useCallback(() => {
     if (!id) return;
     getProduct(id)
       .then((loaded) => {
         setProduct(loaded);
+        if (hasInitialAnchors.current) return;
+        hasInitialAnchors.current = true;
         const kind = loaded.tryOnImage?.anchorKind ?? defaultAnchorKind(loaded.category);
         setAnchorKind(kind);
         setAnchors(
@@ -85,6 +89,8 @@ export default function TryOnImageScreen() {
       })
       .catch((err: unknown) => setLoadError(messageOf(err)));
   }, [id]);
+
+  useFocusEffect(load);
 
   /** US10 : changing the body part re-proposes points for it. */
   const changeKind = (kind: AnchorKind) => {
@@ -225,6 +231,19 @@ export default function TryOnImageScreen() {
               variant="secondary"
               onPress={editCurrentImage}
             />
+            <Button
+              label="Corriger le détourage"
+              variant="secondary"
+              onPress={() =>
+                router.push({ pathname: '/admin/products/[id]/cutout', params: { id: product.id } })
+              }
+              disabled={!product.tryOnImage.sourceImageUrl}
+            />
+            {product.tryOnImage.sourceImageUrl ? null : (
+              <ThemedText type="small" themeColor="textSecondary">
+                Correction possible uniquement pour une image issue du détourage automatique.
+              </ThemedText>
+            )}
           </>
         ) : null}
 
