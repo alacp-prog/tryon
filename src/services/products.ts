@@ -135,7 +135,11 @@ export async function getProduct(id: string): Promise<Product> {
 }
 
 /** Uploads a local file to the product bucket and returns its public URL. */
-async function uploadImage(localUri: string, path: string, contentType: string): Promise<string> {
+export async function uploadImage(
+  localUri: string,
+  path: string,
+  contentType: string
+): Promise<string> {
   const supabase = getSupabase();
   const bytes = await new File(localUri).arrayBuffer();
   const { error } = await supabase.storage
@@ -277,15 +281,17 @@ export interface SaveTryOnImageInput {
   height: number;
   leftShoulder: NormalizedPoint;
   rightShoulder: NormalizedPoint;
+  /** US19 : photo d'origine du détourage, null pour un PNG importé à la main. */
+  sourceImageUrl: string | null;
+  /** US19 : PNG déjà présent dans le bucket (détourage) : pas de nouvel envoi. */
+  uploadedUrl?: string | null;
 }
 
 export async function saveTryOnImage(input: SaveTryOnImageInput): Promise<void> {
   // Cache-busting suffix so clients reload a replaced garment image.
-  const imageUrl = await uploadImage(
-    input.localUri,
-    `${input.productId}/tryon-${Date.now()}.png`,
-    'image/png'
-  );
+  const imageUrl =
+    input.uploadedUrl ??
+    (await uploadImage(input.localUri, `${input.productId}/tryon-${Date.now()}.png`, 'image/png'));
 
   const { error } = await getSupabase()
     .from('product_tryon_images')
@@ -298,6 +304,7 @@ export async function saveTryOnImage(input: SaveTryOnImageInput): Promise<void> 
       anchor_left_shoulder_y: input.leftShoulder.y,
       anchor_right_shoulder_x: input.rightShoulder.x,
       anchor_right_shoulder_y: input.rightShoulder.y,
+      source_image_url: input.sourceImageUrl,
       updated_at: new Date().toISOString(),
     });
 

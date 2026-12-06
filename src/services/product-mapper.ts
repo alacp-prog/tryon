@@ -17,6 +17,8 @@ export interface TryOnImageRow {
   anchor_left_shoulder_y: number;
   anchor_right_shoulder_x: number;
   anchor_right_shoulder_y: number;
+  /** US19 : absente avant la migration 0005. */
+  source_image_url?: string | null;
 }
 
 export interface ProductVariantRow {
@@ -48,6 +50,7 @@ export function toTryOnImage(row: TryOnImageRow): TryOnImage {
     imageHeight: row.image_height,
     leftShoulder: { x: row.anchor_left_shoulder_x, y: row.anchor_left_shoulder_y },
     rightShoulder: { x: row.anchor_right_shoulder_x, y: row.anchor_right_shoulder_y },
+    sourceImageUrl: row.source_image_url ?? null,
   };
 }
 

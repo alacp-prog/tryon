@@ -291,3 +291,16 @@ join (values
   ('00000000-0000-4000-8000-000000000006'::uuid, 'Noir', 'XL', 7)
 ) as v(product_id, color, size, stock) on v.product_id = p.id
 on conflict (product_id, color, size) do nothing;
+
+-- Sprint 4 et 5 : détourage automatique (US19), essayage d'autres catégories (US10),
+-- tableau de bord du responsable (US17) et correction du détourage (US20).
+-- À exécuter dans Supabase > SQL Editor APRÈS 0001 à 0004. Réexécutable.
+-- Les favoris (US09) sont stockés sur le téléphone : aucune table côté serveur.
+
+-- ---------------------------------------------------------------------------
+-- US19 + US20 : photo d'origine d'un détourage automatique
+-- ---------------------------------------------------------------------------
+-- Renseignée quand l'image d'essayage vient de l'Edge Function remove-background,
+-- null pour un PNG importé à la main. Sert à l'outil « Restaurer » (US20).
+alter table public.product_tryon_images
+  add column if not exists source_image_url text;

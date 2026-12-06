@@ -24,6 +24,8 @@ export interface TryOnImage {
   imageHeight: number;
   leftShoulder: NormalizedPoint;
   rightShoulder: NormalizedPoint;
+  /** US19 : photo d'origine du détourage automatique (sert à la correction US20), sinon null. */
+  sourceImageUrl: string | null;
 }
 
 /** US15 : tailles proposées, dans l'ordre d'affichage. TU = taille unique. */

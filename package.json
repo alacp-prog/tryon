@@ -70,6 +70,13 @@
     }
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/supabase/functions/"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/supabase/functions/"
+    ]
   }
 }

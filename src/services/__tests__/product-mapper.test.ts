@@ -1,7 +1,24 @@
-import { formatPrice, toProduct, toVariant, type ProductRow } from '@/services/product-mapper';
+import {
+  formatPrice,
+  toProduct,
+  toVariant,
+  type ProductRow,
+  type TryOnImageRow,
+} from '@/services/product-mapper';
 import { validateTryOnFile } from '@/services/admin-image-picker';
 
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => null }));
+
+const tryOnRow: TryOnImageRow = {
+  product_id: 'p1',
+  image_url: 'https://cdn/tryon.png',
+  image_width: 600,
+  image_height: 800,
+  anchor_left_shoulder_x: 0.3,
+  anchor_left_shoulder_y: 0.15,
+  anchor_right_shoulder_x: 0.7,
+  anchor_right_shoulder_y: 0.15,
+};
 
 const row: ProductRow = {
   id: 'p1',
@@ -12,18 +29,7 @@ const row: ProductRow = {
   image_url: null,
   is_active: true,
   created_at: '2026-11-07T10:00:00Z',
-  product_tryon_images: [
-    {
-      product_id: 'p1',
-      image_url: 'https://cdn/tryon.png',
-      image_width: 600,
-      image_height: 800,
-      anchor_left_shoulder_x: 0.3,
-      anchor_left_shoulder_y: 0.15,
-      anchor_right_shoulder_x: 0.7,
-      anchor_right_shoulder_y: 0.15,
-    },
-  ],
+  product_tryon_images: [tryOnRow],
 };
 
 describe('toProduct', () => {
@@ -32,6 +38,15 @@ describe('toProduct', () => {
     expect(product.price).toBe(89.5);
     expect(product.description).toBe('');
     expect(product.tryOnImage?.leftShoulder).toEqual({ x: 0.3, y: 0.15 });
+  });
+
+  it('keeps the cutout source photo when there is one (US19)', () => {
+    expect(toProduct(row).tryOnImage?.sourceImageUrl).toBeNull();
+    const withSource = toProduct({
+      ...row,
+      product_tryon_images: { ...tryOnRow, source_image_url: 'https://cdn/src.jpg' },
+    });
+    expect(withSource.tryOnImage?.sourceImageUrl).toBe('https://cdn/src.jpg');
   });
 
   it('marks products without try-on image as not tryable', () => {
