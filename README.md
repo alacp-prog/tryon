@@ -1,57 +1,71 @@
-# Welcome to your Expo app 👋
+# TryOn — essayage virtuel pour boutique de vêtements
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application mobile (Expo / React Native) qui numérise le catalogue d'une boutique physique et
+permet au client d'**essayer virtuellement un vêtement sur son corps** avec la caméra du
+téléphone. L'essayage superpose une image 2D détourée du vêtement, placée grâce à la détection
+des points du corps (épaules, hanches, tête) : aucun modèle 3D n'est nécessaire.
 
-## Get started
+Projet Personnel — Master 2 Ingénierie de Développement Mobile (équipe de 5, Scrum).
 
-1. Install dependencies
+## Fonctionnalités
 
-   ```bash
-   npm install
-   ```
+**Client**
+- Catalogue, recherche, filtres, fiche produit, couleurs et tailles avec disponibilité
+- Essayage en direct (caméra) ou sur photo, changement de vêtement pendant l'essayage
+- Hauts, bas et accessoires ; favoris
+- Studio : détection de la silhouette et fond studio (détourage sur l'appareil)
 
-2. Start the app
+**Responsable de boutique** (onglet Admin, compte Supabase)
+- Gestion des produits, variantes et stock
+- Détourage automatique de la photo du vêtement sur le téléphone (gratuit, sans serveur)
+- Éditeur pour corriger un détourage, placement des points d'ancrage
+- Tableau de bord (essayages, produits populaires, stock)
 
-   ```bash
-   npx expo start
-   ```
+## Stack technique
 
-In the output, you'll find options to open the app in a
+| Domaine | Choix |
+|---|---|
+| App | Expo SDK 58, React Native 0.88 (New Architecture), React 19, TypeScript strict |
+| Navigation | Expo Router (`src/app`) |
+| Vision | `expo-mediapipe-pose` (pose), module local `modules/tryon-cutout` (ML Kit sur Android, Vision sur iOS 17+), Skia (éditeur) |
+| Backend | Supabase : Auth, Postgres + RLS (`supabase/migrations`), Storage, Edge Function `remove-background` |
+| Validation | zod |
+| Build / mises à jour | EAS Build, EAS Update |
+| Tests | Jest (`src/**/__tests__`), `node --test` pour les Edge Functions |
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Organisation du code
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/app/          écrans (Expo Router)
+src/components/   composants d'interface
+src/features/     logique métier pure, testée
+src/services/     accès Supabase, caméra, fichiers, modules natifs
+src/types/        types et schémas zod
+modules/          module natif local de détourage
+plugins/          plugins de configuration Expo
+supabase/         migrations SQL et Edge Functions
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Démarrer
 
-### Other setup steps
+1. `npm install`
+2. Copier `.env.example` en `.env.local` et renseigner l'URL et la clé « anon » Supabase.
+3. Base de données : exécuter `supabase/setup-complet.sql` (ou les migrations dans l'ordre).
+4. L'app utilise des modules natifs : il faut un **development build** (pas Expo Go).
+   `npx eas-cli@latest build --platform android --profile development`, puis `npx expo start`.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Vérifications
 
-## Learn more
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:functions
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Build et mises à jour
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-# tryon
+- APK de test : `build-preview-apk.bat` (profil EAS `preview`).
+- Mise à jour sans rebuild (code JS uniquement) : `publier-mise-a-jour.bat`.
+- Le build Android ne cible que `arm64-v8a` et limite Gradle à 2 tâches parallèles
+  (`plugins/with-gradle-workers.js`) pour tenir dans la mémoire des serveurs EAS gratuits.

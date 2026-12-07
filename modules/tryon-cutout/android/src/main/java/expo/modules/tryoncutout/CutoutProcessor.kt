@@ -108,7 +108,7 @@ internal object CutoutProcessor {
       resolver.openInputStream(uri)?.use {
         ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
       } ?: ExifInterface.ORIENTATION_NORMAL
-    } catch (_: Exception) {
+    } catch (ignored: Exception) {
       ExifInterface.ORIENTATION_NORMAL
     }
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "tryon",
     "slug": "tryon",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "tryon",
@@ -18,13 +18,13 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "package": "com.anonymous.tryon",
       "runtimeVersion": {
         "policy": "appVersion"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "output": "server",
@@ -56,18 +56,28 @@
       ],
       "expo-sharing",
       "expo-sqlite",
-      ["./plugins/with-gradle-workers", { "maxWorkers": 2 }],
+      [
+        "./plugins/with-gradle-workers",
+        {
+          "maxWorkers": 2
+        }
+      ],
       [
         "expo-build-properties",
         {
           "android": {
-            "buildArchs": ["arm64-v8a", "armeabi-v7a"],
+            "buildArchs": [
+              "arm64-v8a"
+            ],
             "enableMinifyInReleaseBuilds": false,
             "enableShrinkResourcesInReleaseBuilds": false,
             "extraProguardRules": "-keep class com.google.mediapipe.** { *; }\n-keep class com.google.protobuf.** { *; }\n-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }\n-dontwarn com.google.mediapipe.**"
           }
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

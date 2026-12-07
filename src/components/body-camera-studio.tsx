@@ -1,8 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { BodyProcessor } from '@/components/body-processor';
-import { ApiKeySheet } from '@/components/studio/api-key-sheet';
 import { BackgroundSwatches, STUDIO_BACKGROUNDS } from '@/components/studio/background-swatches';
 import { StudioEmptyState } from '@/components/studio/studio-empty-state';
 import { StudioHeader } from '@/components/studio/studio-header';
@@ -13,7 +12,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Accent, Danger, Spacing, Success } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isNativeModuleAvailable, OUTDATED_BUILD_MESSAGE } from '@/lib/native-modules';
-import { getApiKey, setApiKey } from '@/services/body-segmenter';
+import { isStudioCutoutAvailable } from '@/services/body-segmenter';
 import {
   pickPhotoFromGallery,
   shareImage,
@@ -55,8 +54,7 @@ export function BodyCameraStudio() {
   const [viewMode, setViewMode] = useState<ViewMode>('studio');
   const [showBox, setShowBox] = useState(true);
   const [bgColor, setBgColor] = useState<string>(STUDIO_BACKGROUNDS[0].value);
-  const [settingsVisible, setSettingsVisible] = useState(false);
-  const [hasApiKey, setHasApiKey] = useState(Boolean(getApiKey()));
+  const [cutoutAvailable] = useState(isStudioCutoutAvailable);
   const [cameraVisible, setCameraVisible] = useState(false);
 
   const analyze = (picked: PickedImage | null) => {
@@ -95,17 +93,8 @@ export function BodyCameraStudio() {
     setIsProcessing(false);
   }, []);
 
-  const changeBackground = (color: string) => {
-    setBgColor(color);
-    setIsProcessing(true);
-  };
-
-  const saveApiKey = (key: string) => {
-    setApiKey(key);
-    setHasApiKey(Boolean(key.trim()));
-    setSettingsVisible(false);
-    if (image) setIsProcessing(true);
-  };
+  // The cutout is a transparent PNG drawn over the studio colour: no new processing needed.
+  const changeBackground = (color: string) => setBgColor(color);
 
   const reset = () => {
     setImage(null);
@@ -124,14 +113,12 @@ export function BodyCameraStudio() {
       showsVerticalScrollIndicator={false}>
       <BodyProcessor
         imageUri={image?.uri ?? null}
-        imageBase64={image?.base64 ?? null}
-        backgroundColor={bgColor}
         isProcessing={isProcessing}
         onResult={onResult}
         onError={onError}
       />
 
-      <StudioHeader hasApiKey={hasApiKey} onOpenSettings={() => setSettingsVisible(true)} />
+      <StudioHeader cutoutAvailable={cutoutAvailable} />
 
       {!image || !displayedUri ? (
         <StudioEmptyState
@@ -189,21 +176,17 @@ export function BodyCameraStudio() {
             </>
           ) : null}
 
-          {hasApiKey ? (
+          {result?.backgroundRemoved ? (
             <BackgroundSwatches
               value={bgColor}
               onChange={changeBackground}
               disabled={isProcessing}
             />
           ) : result && !isProcessing ? (
-            <Pressable accessibilityRole="button" onPress={() => setSettingsVisible(true)}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Fond d’origine conservé.{' '}
-                <ThemedText type="smallBold" style={{ color: Accent }}>
-                  Activer le fond studio IA
-                </ThemedText>
-              </ThemedText>
-            </Pressable>
+            <ThemedText type="small" themeColor="textSecondary">
+              Fond d’origine conservé : le détourage demande l’application mobile (iOS 17+ ou
+              Android).
+            </ThemedText>
           ) : null}
 
           <View style={styles.actions}>
@@ -228,15 +211,6 @@ export function BodyCameraStudio() {
         <Suspense fallback={null}>
           <CameraCapture onClose={() => setCameraVisible(false)} onCapture={onCapture} />
         </Suspense>
-      ) : null}
-
-      {settingsVisible ? (
-        <ApiKeySheet
-          visible
-          initialKey={getApiKey()}
-          onClose={() => setSettingsVisible(false)}
-          onSave={saveApiKey}
-        />
       ) : null}
     </ScrollView>
   );
