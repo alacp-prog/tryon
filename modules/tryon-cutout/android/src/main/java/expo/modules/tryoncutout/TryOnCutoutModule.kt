@@ -2,6 +2,7 @@ package expo.modules.tryoncutout
 
 import android.net.Uri
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
